@@ -1,0 +1,16 @@
+.gxc-translation {
+  display: block;
+  margin-top: 0.35em;
+  padding-left: 0.6em;
+  border-left: 2px solid rgba(56, 132, 255, 0.45);
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  white-space: pre-wrap;
+  word-break: break-word;
+  opacity: 0.94;
+}
+
+.gxc-original {
+  display: none !important;
+}

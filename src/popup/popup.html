@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --text: #16181d;
+        --muted: #6b7280;
+        --line: #e4e6eb;
+        --accent: #2563eb;
+        --accent-soft: rgba(37, 99, 235, 0.08);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #1e2128;
+          --text: #e8eaed;
+          --muted: #9aa1ad;
+          --line: #2f333c;
+          --accent: #7aa2ff;
+          --accent-soft: rgba(122, 162, 255, 0.12);
+        }
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        width: 296px;
+        margin: 0;
+        padding: 14px;
+        background: var(--bg);
+        color: var(--text);
+        font: 13px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      }
+
+      .head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+
+      .head strong { font-size: 14px; }
+
+      #model {
+        color: var(--muted);
+        font-size: 11px;
+        max-width: 140px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .actions {
+        display: flex;
+        gap: 8px;
+      }
+
+      button {
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        font: inherit;
+        cursor: pointer;
+      }
+
+      button:disabled { opacity: 0.55; cursor: default; }
+
+      .primary {
+        flex: 1;
+        background: var(--accent);
+        color: #ffffff;
+      }
+
+      .secondary {
+        background: transparent;
+        border-color: var(--line);
+        color: var(--text);
+      }
+
+      .secondary:hover { background: var(--accent-soft); }
+
+      .status {
+        min-height: 18px;
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .status.error { color: #dc2626; }
+
+      .link {
+        margin-top: 6px;
+        padding: 4px 0;
+        background: transparent;
+        color: var(--accent);
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="head">
+      <strong>GXC Translator</strong>
+      <span id="model"></span>
+    </div>
+    <div class="actions">
+      <button id="translate" class="primary" type="button">翻译此页</button>
+      <button id="restore" class="secondary" type="button">还原</button>
+    </div>
+    <div id="status" class="status"></div>
+    <button id="options" class="link" type="button">设置</button>
+    <script src="popup.js"></script>
+  </body>
+</html>

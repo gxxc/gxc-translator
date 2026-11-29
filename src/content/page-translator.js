@@ -1,0 +1,374 @@
+(() => {
+  if (window.__gxcPageTranslator) return;
+  window.__gxcPageTranslator = true;
+
+  const BLOCK_SELECTOR =
+    "p,li,h1,h2,h3,h4,h5,h6,blockquote,dd,dt,figcaption,td,th,div,section,article,main,aside";
+  const SKIP_SELECTOR =
+    "pre,code,kbd,samp,script,style,noscript,textarea,input,select,option,svg,canvas,iframe,video,audio,[contenteditable=''],[contenteditable='true'],[translate='no'],.gxc-translation,.gxc-original,.gxc-ui";
+  const MIN_LENGTH = 12;
+  const MAX_LENGTH = 3000;
+
+  const defaults = {
+    targetLang: "简体中文",
+    displayMode: "bilingual",
+    batchSize: 8,
+    concurrency: 3,
+    selectionEnabled: true
+  };
+
+  let settings = { ...defaults };
+  let running = false;
+  let stopped = false;
+  let active = 0;
+  let total = 0;
+  let done = 0;
+  let failed = 0;
+  let lastError = "";
+  let seen = new WeakSet();
+  let badge = null;
+  let badgeTimer = null;
+  let scanTimer = null;
+
+  const pending = [];
+
+  init();
+
+  async function init() {
+    const stored = await chrome.storage.local.get("settings");
+    settings = { ...defaults, ...(stored.settings || {}) };
+    watchSettings();
+    observe();
+  }
+
+  function watchSettings() {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes.settings) {
+        settings = { ...defaults, ...(changes.settings.newValue || {}) };
+      }
+    });
+  }
+
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type !== "gxc:page") return false;
+
+    if (message.action === "start") {
+      start();
+      sendResponse({ ok: true, running });
+    } else if (message.action === "restore") {
+      stop();
+      restore();
+      sendResponse({ ok: true, running: false });
+    } else if (message.action === "toggle") {
+      if (running || hasTranslations()) {
+        stop();
+        restore();
+        sendResponse({ ok: true, running: false });
+      } else {
+        start();
+        sendResponse({ ok: true, running });
+      }
+    } else if (message.action === "status") {
+      sendResponse({ ok: true, running, done, total });
+    }
+
+    return false;
+  });
+
+  function hasTranslations() {
+    return !!document.querySelector(".gxc-translation");
+  }
+
+  function start() {
+    if (running) return;
+
+    const items = collect();
+    if (items.length === 0) {
+      showBadge("没有可翻译的内容", true);
+      return;
+    }
+
+    stopped = false;
+    running = true;
+    total = items.length;
+    done = 0;
+    failed = 0;
+    lastError = "";
+    pending.length = 0;
+    pending.push(...items);
+
+    showBadge(`0/${total}`);
+    pump();
+  }
+
+  function stop() {
+    stopped = true;
+    for (const item of pending) seen.delete(item.el);
+    pending.length = 0;
+  }
+
+  function collect() {
+    const items = [];
+    if (!document.body) return items;
+
+    const elements = document.body.querySelectorAll(BLOCK_SELECTOR);
+    for (const el of elements) {
+      if (seen.has(el)) continue;
+      if (el.closest(SKIP_SELECTOR)) continue;
+      if (el.getClientRects().length === 0) continue;
+
+      const text = normalizeText(el.innerText);
+      if (text.length < MIN_LENGTH || text.length > MAX_LENGTH) continue;
+      if (!/[\p{L}]/u.test(text)) continue;
+      if (alreadyTarget(text)) continue;
+      if (el.querySelector(BLOCK_SELECTOR)) continue;
+
+      seen.add(el);
+      items.push({ el, text });
+    }
+
+    return items;
+  }
+
+  function normalizeText(text) {
+    return String(text || "").replace(/\s+/g, " ").trim();
+  }
+
+  function alreadyTarget(text) {
+    if (!settings.targetLang.includes("中文")) return false;
+    const han = (text.match(/[\u4e00-\u9fff]/g) || []).length;
+    const letters = (text.match(/\p{L}/gu) || []).length;
+    return letters > 0 && han / letters > 0.5;
+  }
+
+  function pump() {
+    while (!stopped && active < settings.concurrency && pending.length > 0) {
+      const batch = pending.splice(0, settings.batchSize);
+      active += 1;
+
+      translateBatch(batch).finally(() => {
+        active -= 1;
+        if (active === 0 && pending.length === 0) {
+          finish();
+        } else {
+          pump();
+        }
+      });
+    }
+
+    if (stopped && active === 0) finish();
+  }
+
+  async function translateBatch(batch) {
+    const texts = batch.map((item) => item.text);
+    let response = await send({ type: "gxc:translate", texts });
+
+    if (!response.ok) {
+      await sleep(800);
+      response = await send({ type: "gxc:translate", texts });
+    }
+
+    if (!response.ok || !Array.isArray(response.translations)) {
+      lastError = response.error || "翻译请求失败";
+      if (/API Key|尚未配置|认证失败/.test(lastError)) stop();
+      failed += batch.length;
+      done += batch.length;
+      updateBadge();
+      return;
+    }
+
+    batch.forEach((item, index) => {
+      const value = response.translations[index];
+      if (typeof value === "string" && value.trim()) {
+        apply(item, value.trim());
+      } else {
+        failed += 1;
+      }
+      done += 1;
+    });
+
+    updateBadge();
+  }
+
+  function apply(item, translation) {
+    if (!item.el.isConnected) return;
+
+    if (settings.displayMode === "translation") {
+      const original = document.createElement("span");
+      original.className = "gxc-original";
+      while (item.el.firstChild) original.appendChild(item.el.firstChild);
+      item.el.appendChild(original);
+    }
+
+    const node = document.createElement("span");
+    node.className = "gxc-translation";
+    node.textContent = translation;
+
+    item.el.appendChild(node);
+    item.el.dataset.gxcDone = "1";
+  }
+
+  function restore() {
+    document.querySelectorAll(".gxc-original").forEach((wrapper) => {
+      const parent = wrapper.parentElement;
+      if (!parent) return;
+      while (wrapper.firstChild) parent.insertBefore(wrapper.firstChild, wrapper);
+      wrapper.remove();
+    });
+
+    document.querySelectorAll(".gxc-translation").forEach((node) => node.remove());
+    document.querySelectorAll("[data-gxc-done]").forEach((el) => {
+      delete el.dataset.gxcDone;
+    });
+
+    pending.length = 0;
+    active = 0;
+    total = 0;
+    done = 0;
+    failed = 0;
+    running = false;
+    stopped = true;
+    seen = new WeakSet();
+    hideBadge();
+  }
+
+  function finish() {
+    if (!running) return;
+    running = false;
+
+    if (failed > 0 && lastError) {
+      showBadge(truncate(lastError, 60), true);
+    } else if (stopped) {
+      showBadge(`已停止 ${done}/${total}`, true);
+    } else if (failed > 0) {
+      showBadge(`完成 ${done}/${total}，失败 ${failed}`, true);
+    } else {
+      showBadge(`翻译完成 ${total} 段`, true);
+    }
+  }
+
+  function updateBadge() {
+    if (!running) return;
+    showBadge(`${done}/${total}`);
+  }
+
+  function observe() {
+    const observer = new MutationObserver((records) => {
+      if (!running) return;
+
+      let relevant = false;
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          if (node.classList?.contains("gxc-translation")) continue;
+          if (node.classList?.contains("gxc-original")) continue;
+          if (node.classList?.contains("gxc-ui")) continue;
+          relevant = true;
+        }
+      }
+
+      if (relevant) scheduleScan();
+    });
+
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  function scheduleScan() {
+    clearTimeout(scanTimer);
+    scanTimer = setTimeout(() => {
+      if (!running) return;
+      const items = collect();
+      if (items.length === 0) return;
+
+      total += items.length;
+      pending.push(...items);
+      updateBadge();
+      pump();
+    }, 800);
+  }
+
+  function send(message) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage(message, (response) => {
+        if (chrome.runtime.lastError) {
+          resolve({ ok: false, error: chrome.runtime.lastError.message });
+        } else {
+          resolve(response || { ok: false, error: "扩展后台无响应" });
+        }
+      });
+    });
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function truncate(text, max) {
+    return text.length > max ? `${text.slice(0, max)}…` : text;
+  }
+
+  function ensureBadge() {
+    if (badge) return badge;
+
+    const host = document.createElement("div");
+    host.className = "gxc-ui";
+    host.style.cssText =
+      "position:fixed;right:16px;bottom:16px;z-index:2147483647;display:block;";
+
+    const shadow = host.attachShadow({ mode: "open" });
+    shadow.innerHTML = `
+      <style>
+        :host { all: initial; }
+        .box {
+          display: flex; align-items: center; gap: 10px;
+          background: #1f2430; color: #fff;
+          font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+          padding: 8px 14px; border-radius: 999px;
+          box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+          opacity: 1; transition: opacity 0.3s ease;
+        }
+        button {
+          all: unset; cursor: pointer; color: #9fb4ff; font-size: 12px;
+        }
+        button:hover { color: #c9d6ff; }
+      </style>
+      <div class="box">
+        <span class="text"></span>
+        <button class="stop">停止</button>
+      </div>
+    `;
+
+    shadow.querySelector(".stop").addEventListener("click", () => stop());
+    document.documentElement.appendChild(host);
+
+    badge = {
+      host,
+      box: shadow.querySelector(".box"),
+      text: shadow.querySelector(".text"),
+      stop: shadow.querySelector(".stop")
+    };
+
+    return badge;
+  }
+
+  function showBadge(text, autoHide) {
+    const current = ensureBadge();
+    current.text.textContent = text;
+    current.box.style.display = "flex";
+    current.box.style.opacity = "1";
+    current.stop.style.display = running ? "inline" : "none";
+
+    clearTimeout(badgeTimer);
+    if (autoHide) {
+      badgeTimer = setTimeout(() => hideBadge(), 2600);
+    }
+  }
+
+  function hideBadge() {
+    if (!badge) return;
+    badge.box.style.opacity = "0";
+    badgeTimer = setTimeout(() => {
+      if (badge) badge.box.style.display = "none";
+    }, 320);
+  }
+})();
