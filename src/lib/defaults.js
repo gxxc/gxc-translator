@@ -40,9 +40,8 @@ export function parseBulk(raw) {
 }
 
 export const DEFAULT_SETTINGS = {
-  baseUrl: "https://api.openai.com/v1",
-  apiKey: "",
-  model: "gpt-4o-mini",
+  endpoints: [],
+  activeEndpointId: "",
   temperature: 0.3,
   targetLang: "简体中文",
   displayMode: "bilingual",
@@ -91,6 +90,41 @@ function normalizeDictionary(raw) {
   return output;
 }
 
+const DEFAULT_ENDPOINT = {
+  baseUrl: "https://api.openai.com/v1",
+  apiKey: "",
+  model: "gpt-4o-mini"
+};
+
+function normalizeEndpoint(raw) {
+  return {
+    id: String(raw?.id || crypto.randomUUID()),
+    baseUrl: String(raw?.baseUrl || "").trim(),
+    apiKey: String(raw?.apiKey || "").trim(),
+    model: String(raw?.model || "").trim()
+  };
+}
+
+export function normalizeEndpoints(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  const output = [];
+
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const endpoint = normalizeEndpoint(item);
+    if (!endpoint.baseUrl && !endpoint.model) continue;
+    output.push(endpoint);
+  }
+
+  if (output.length === 0) output.push(normalizeEndpoint(DEFAULT_ENDPOINT));
+  return output;
+}
+
+export function activeEndpoint(settings) {
+  const list = settings.endpoints;
+  return list.find((item) => item.id === settings.activeEndpointId) || list[0];
+}
+
 export function normalizeSettings(raw = {}) {
   const merged = { ...DEFAULT_SETTINGS, ...raw };
 
@@ -110,9 +144,26 @@ export function normalizeSettings(raw = {}) {
     merged.activePersonaId = merged.personas[0].id;
   }
 
-  merged.baseUrl = String(merged.baseUrl || DEFAULT_SETTINGS.baseUrl).trim();
-  merged.apiKey = String(merged.apiKey || "").trim();
-  merged.model = String(merged.model || "").trim();
+  if (!Array.isArray(raw.endpoints)) {
+    merged.endpoints = [
+      {
+        id: "",
+        baseUrl: raw.baseUrl,
+        apiKey: raw.apiKey,
+        model: raw.model
+      }
+    ];
+    merged.activeEndpointId = "";
+  }
+
+  merged.endpoints = normalizeEndpoints(merged.endpoints);
+  if (!merged.endpoints.some((item) => item.id === merged.activeEndpointId)) {
+    merged.activeEndpointId = merged.endpoints[0].id;
+  }
+  delete merged.baseUrl;
+  delete merged.apiKey;
+  delete merged.model;
+
   merged.targetLang = String(merged.targetLang || DEFAULT_SETTINGS.targetLang).trim();
   merged.displayMode = merged.displayMode === "translation" ? "translation" : "bilingual";
   merged.temperature = clamp(Number(merged.temperature) || 0, 0, 2);

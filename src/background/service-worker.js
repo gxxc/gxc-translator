@@ -1,4 +1,4 @@
-import { loadSettings, normalizeSettings, TERM_MAX } from "../lib/defaults.js";
+import { activeEndpoint, loadSettings, normalizeSettings, TERM_MAX } from "../lib/defaults.js";
 import { buildTermInstruction, matchTerms } from "../lib/terms.js";
 
 const CACHE_LIMIT = 600;
@@ -171,12 +171,13 @@ async function translate({ texts, settings: override }) {
 
   const persona = activePersona(settings);
   const termInstruction = buildTermInstruction(matchTerms(texts, settings.dictionary));
+  const endpointId = activeEndpoint(settings).id;
 
   const results = new Array(texts.length);
   const missing = [];
 
   texts.forEach((text, index) => {
-    const key = [settings.model, settings.targetLang, persona.id, persona.prompt, text].join("\u0000");
+    const key = [endpointId, settings.targetLang, persona.id, persona.prompt, text].join("\u0000");
     if (cache.has(key)) {
       results[index] = cache.get(key);
     } else {
@@ -214,9 +215,10 @@ function activePersona(settings) {
 }
 
 function validate(settings) {
-  if (!settings.baseUrl) return "尚未配置接口地址";
-  if (!settings.model) return "尚未配置模型名称";
-  if (!settings.apiKey && !LOCAL_HOST.test(settings.baseUrl)) {
+  const endpoint = activeEndpoint(settings);
+  if (!endpoint.baseUrl) return "尚未配置接口地址";
+  if (!endpoint.model) return "尚未配置模型名称";
+  if (!endpoint.apiKey && !LOCAL_HOST.test(endpoint.baseUrl)) {
     return "尚未配置 API Key，请先在设置中填写";
   }
   return "";
@@ -233,7 +235,7 @@ async function lookup({ text, settings: override }) {
   const problem = validate(settings);
   if (problem) return { ok: false, error: problem };
 
-  const key = ["lookup", settings.model, settings.targetLang, word].join("\u0000");
+  const key = ["lookup", activeEndpoint(settings).id, settings.targetLang, word].join("\u0000");
   if (cache.has(key)) return { ok: true, entry: cache.get(key) };
 
   const entry = parseLookup(await requestLookup(word, settings), word);
@@ -315,25 +317,26 @@ async function requestTranslations(texts, settings, persona, termInstruction) {
   }
 }
 
-function endpoint(baseUrl) {
+function requestUrl(baseUrl) {
   const trimmed = baseUrl.replace(/\/+$/, "");
   return /\/chat\/completions$/i.test(trimmed) ? trimmed : `${trimmed}/chat/completions`;
 }
 
 async function callChat(system, user, settings) {
+  const endpoint = activeEndpoint(settings);
   const headers = { "Content-Type": "application/json" };
-  if (settings.apiKey) headers.Authorization = `Bearer ${settings.apiKey}`;
+  if (endpoint.apiKey) headers.Authorization = `Bearer ${endpoint.apiKey}`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90000);
   let response;
 
   try {
-    response = await fetch(endpoint(settings.baseUrl), {
+    response = await fetch(requestUrl(endpoint.baseUrl), {
       method: "POST",
       headers,
       body: JSON.stringify({
-        model: settings.model,
+        model: endpoint.model,
         temperature: settings.temperature,
         stream: false,
         messages: [

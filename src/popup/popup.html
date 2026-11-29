@@ -45,13 +45,15 @@
 
       .head strong { font-size: 14px; }
 
-      #model {
+      #endpointSelect {
         color: var(--muted);
         font-size: 11px;
         max-width: 140px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        padding: 2px 4px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: transparent;
+        cursor: pointer;
       }
 
       .switch-row {
@@ -103,7 +105,7 @@
   <body>
     <div class="head">
       <strong>GXC Translator</strong>
-      <span id="model"></span>
+      <select id="endpointSelect" title="默认接口"></select>
     </div>
     <label class="switch-row">
       <span>网页翻译</span>

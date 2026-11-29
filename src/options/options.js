@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 let settings = normalizeSettings();
 let flashTimer = null;
 let termFlashTimer = null;
+let endpointFlashTimer = null;
 
 init();
 
@@ -13,6 +14,7 @@ async function init() {
   fill();
 
   $("addPersona").addEventListener("click", addPersona);
+  $("addEndpoint").addEventListener("click", addEndpoint);
   $("keepAdd").addEventListener("click", addKeepTerm);
   $("keepInput").addEventListener("keydown", (event) => {
     if (event.key !== "Enter") return;
@@ -21,13 +23,9 @@ async function init() {
   });
   $("importTerms").addEventListener("click", importTerms);
   $("save").addEventListener("click", save);
-  $("test").addEventListener("click", test);
 }
 
 function fill() {
-  $("baseUrl").value = settings.baseUrl;
-  $("apiKey").value = settings.apiKey;
-  $("model").value = settings.model;
   $("temperature").value = settings.temperature;
   $("targetLang").value = settings.targetLang;
   $("displayMode").value = settings.displayMode;
@@ -35,8 +33,135 @@ function fill() {
   $("selectionEnabled").checked = settings.selectionEnabled;
   $("batchSize").value = settings.batchSize;
   $("concurrency").value = settings.concurrency;
+  renderEndpoints();
   renderPersonas();
   renderTerms();
+}
+
+function renderEndpoints() {
+  const container = $("endpoints");
+  container.textContent = "";
+
+  settings.endpoints.forEach((endpoint, index) => {
+    const card = document.createElement("div");
+    card.className = "persona";
+
+    const head = document.createElement("div");
+    head.className = "persona-head";
+
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "activeEndpoint";
+    radio.checked = endpoint.id === settings.activeEndpointId;
+    radio.title = "设为默认接口";
+    radio.addEventListener("change", () => {
+      settings.activeEndpointId = endpoint.id;
+      renderEndpoints();
+    });
+
+    const title = document.createElement("span");
+    title.className = "endpoint-title";
+    title.textContent = endpoint.model || `接口 ${index + 1}`;
+
+    const testButton = document.createElement("button");
+    testButton.type = "button";
+    testButton.className = "secondary";
+    testButton.textContent = "测试连接";
+
+    const testResult = document.createElement("span");
+    testResult.className = "hint";
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "remove";
+    remove.textContent = "删除";
+    remove.addEventListener("click", () => dropEndpoint(endpoint));
+
+    head.append(radio, title, testButton, testResult, remove);
+
+    const addressRow = document.createElement("div");
+    addressRow.className = "row";
+
+    const urlLabel = document.createElement("label");
+    const urlText = document.createElement("span");
+    urlText.textContent = "接口地址";
+    const urlInput = document.createElement("input");
+    urlInput.value = endpoint.baseUrl;
+    urlInput.placeholder = "https://api.openai.com/v1";
+    urlInput.spellcheck = false;
+    urlInput.addEventListener("input", () => {
+      endpoint.baseUrl = urlInput.value;
+    });
+    urlLabel.append(urlText, urlInput);
+
+    const modelLabel = document.createElement("label");
+    const modelText = document.createElement("span");
+    modelText.textContent = "模型";
+    const modelInput = document.createElement("input");
+    modelInput.value = endpoint.model;
+    modelInput.placeholder = "gpt-4o-mini";
+    modelInput.spellcheck = false;
+    modelInput.addEventListener("input", () => {
+      endpoint.model = modelInput.value;
+      title.textContent = modelInput.value || `接口 ${index + 1}`;
+    });
+    modelLabel.append(modelText, modelInput);
+
+    addressRow.append(urlLabel, modelLabel);
+
+    const keyLabel = document.createElement("label");
+    const keyText = document.createElement("span");
+    keyText.textContent = "API Key";
+    const keyInput = document.createElement("input");
+    keyInput.type = "password";
+    keyInput.value = endpoint.apiKey;
+    keyInput.placeholder = "sk-...";
+    keyInput.spellcheck = false;
+    keyInput.addEventListener("input", () => {
+      endpoint.apiKey = keyInput.value;
+    });
+    keyLabel.append(keyText, keyInput);
+
+    testButton.addEventListener("click", () => testEndpoint(endpoint, testButton, testResult));
+
+    card.append(head, addressRow, keyLabel);
+    container.appendChild(card);
+  });
+}
+
+function addEndpoint() {
+  settings.endpoints.push({
+    id: crypto.randomUUID(),
+    baseUrl: "",
+    apiKey: "",
+    model: ""
+  });
+  renderEndpoints();
+}
+
+function dropEndpoint(endpoint) {
+  if (endpoint.id === settings.activeEndpointId) {
+    endpointFlash("正在使用的接口不能删除，请先切换默认接口", "error");
+    return;
+  }
+  settings.endpoints = settings.endpoints.filter((item) => item.id !== endpoint.id);
+  renderEndpoints();
+  endpointFlash("已删除接口", "ok");
+}
+
+async function testEndpoint(endpoint, button, resultNode) {
+  button.disabled = true;
+  resultNode.textContent = "测试中…";
+  resultNode.className = "hint";
+
+  const response = await send({
+    type: "gxc:test",
+    settings: { ...readForm(), activeEndpointId: endpoint.id }
+  });
+
+  button.disabled = false;
+  resultNode.textContent = response.ok ? `连接成功：${response.text}` : response.error || "连接失败";
+  resultNode.className = `hint ${response.ok ? "ok" : "error"}`;
 }
 
 function renderPersonas() {
@@ -281,9 +406,6 @@ function importTerms() {
 function readForm() {
   return {
     ...settings,
-    baseUrl: $("baseUrl").value.trim(),
-    apiKey: $("apiKey").value.trim(),
-    model: $("model").value.trim(),
     temperature: Number($("temperature").value) || 0,
     targetLang: $("targetLang").value.trim() || "简体中文",
     displayMode: $("displayMode").value,
@@ -299,27 +421,6 @@ async function save() {
   await chrome.storage.local.set({ settings });
   fill();
   flash("已保存");
-}
-
-async function test() {
-  const button = $("test");
-  button.disabled = true;
-  setTest("测试中…", "");
-
-  const response = await send({ type: "gxc:test", settings: readForm() });
-  button.disabled = false;
-
-  if (response.ok) {
-    setTest(`连接成功：${response.text}`, "ok");
-  } else {
-    setTest(response.error || "连接失败", "error");
-  }
-}
-
-function setTest(text, kind) {
-  const node = $("testResult");
-  node.textContent = text;
-  node.className = `hint ${kind}`.trim();
 }
 
 function flash(text) {
@@ -342,6 +443,17 @@ function termFlash(text) {
     node.textContent = "";
     node.className = "hint";
   }, 2000);
+}
+
+function endpointFlash(text, kind) {
+  const node = $("endpointHint");
+  node.textContent = text;
+  node.className = `hint ${kind}`.trim();
+  clearTimeout(endpointFlashTimer);
+  endpointFlashTimer = setTimeout(() => {
+    node.textContent = "";
+    node.className = "hint";
+  }, 2400);
 }
 
 function send(message) {

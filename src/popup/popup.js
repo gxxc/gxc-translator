@@ -11,6 +11,11 @@ async function init() {
   settings = normalizeSettings(stored.settings);
   render();
 
+  $("endpointSelect").addEventListener("change", (event) => {
+    settings.activeEndpointId = event.target.value;
+    persist();
+    setStatus("已切换接口");
+  });
   $("pageEnabled").addEventListener("change", (event) => {
     toggle("pageEnabled", event.target.checked);
   });
@@ -24,15 +29,27 @@ async function init() {
 }
 
 function render() {
-  $("model").textContent = settings.model || "未配置模型";
+  const select = $("endpointSelect");
+  select.textContent = "";
+  settings.endpoints.forEach((endpoint) => {
+    const option = document.createElement("option");
+    option.value = endpoint.id;
+    option.textContent = endpoint.model || "未配置模型";
+    select.appendChild(option);
+  });
+  select.value = settings.activeEndpointId;
   $("pageEnabled").checked = settings.pageEnabled;
   $("selectionEnabled").checked = settings.selectionEnabled;
 }
 
 async function toggle(key, value) {
   settings = normalizeSettings({ ...settings, [key]: value });
-  await chrome.storage.local.set({ settings });
+  persist();
   setStatus(value ? "已开启" : "已关闭");
+}
+
+async function persist() {
+  await chrome.storage.local.set({ settings });
 }
 
 function setStatus(text) {

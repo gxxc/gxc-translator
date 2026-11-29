@@ -237,6 +237,29 @@ summary {
   background: var(--card);
 }
 
+.endpoint-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.persona-head .secondary {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.persona-head .hint {
+  max-width: 260px;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .persona textarea {
   min-height: 72px;
   font-size: 13px;
