@@ -45,14 +45,30 @@
 
       .head strong { font-size: 14px; }
 
-      #endpointSelect {
+      .endpoint-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .endpoint-row span {
         color: var(--muted);
-        font-size: 11px;
-        max-width: 140px;
-        padding: 2px 4px;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+
+      .endpoint-row select {
+        flex: 1;
+        min-width: 0;
+        padding: 6px 8px;
         border: 1px solid var(--line);
-        border-radius: 6px;
-        background: transparent;
+        border-radius: 8px;
+        background: var(--bg);
+        color: var(--text);
+        font: inherit;
+        font-size: 12px;
         cursor: pointer;
       }
 
@@ -105,8 +121,11 @@
   <body>
     <div class="head">
       <strong>GXC Translator</strong>
-      <select id="endpointSelect" title="默认接口"></select>
     </div>
+    <label class="endpoint-row">
+      <span>模型接口</span>
+      <select id="endpointSelect" title="默认接口"></select>
+    </label>
     <label class="switch-row">
       <span>网页翻译</span>
       <input id="pageEnabled" type="checkbox" />
