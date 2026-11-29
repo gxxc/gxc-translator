@@ -8,13 +8,14 @@
     "pre,code,kbd,samp,script,style,noscript,textarea,input,select,option,svg,canvas,iframe,video,audio,[contenteditable=''],[contenteditable='true'],[translate='no'],.gxc-translation,.gxc-original,.gxc-ui";
   const MIN_LENGTH = 12;
   const MAX_LENGTH = 3000;
+  const LATIN_RATIO = 0.6;
 
   const defaults = {
     targetLang: "简体中文",
     displayMode: "bilingual",
     batchSize: 8,
     concurrency: 3,
-    selectionEnabled: true
+    pageEnabled: true
   };
 
   let settings = { ...defaults };
@@ -50,15 +51,34 @@
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type === "gxc:toast") {
+      showBadge(String(message.text || ""), true);
+      return false;
+    }
+
     if (message?.type !== "gxc:page") return false;
+
+    if (message.action === "status") {
+      sendResponse({ ok: true, running, done, total, enabled: settings.pageEnabled !== false });
+      return false;
+    }
+
+    if (message.action === "restore") {
+      stop();
+      restore();
+      sendResponse({ ok: true, running: false });
+      return false;
+    }
+
+    if (settings.pageEnabled === false) {
+      showBadge("网页翻译已关闭", true);
+      sendResponse({ ok: false, error: "网页翻译已关闭" });
+      return false;
+    }
 
     if (message.action === "start") {
       start();
       sendResponse({ ok: true, running });
-    } else if (message.action === "restore") {
-      stop();
-      restore();
-      sendResponse({ ok: true, running: false });
     } else if (message.action === "toggle") {
       if (running || hasTranslations()) {
         stop();
@@ -68,8 +88,6 @@
         start();
         sendResponse({ ok: true, running });
       }
-    } else if (message.action === "status") {
-      sendResponse({ ok: true, running, done, total });
     }
 
     return false;
@@ -84,7 +102,7 @@
 
     const items = collect();
     if (items.length === 0) {
-      showBadge("没有可翻译的内容", true);
+      showBadge(hasTranslations() ? "本页已翻译" : "本页没有英文内容", true);
       return;
     }
 
@@ -115,12 +133,12 @@
     for (const el of elements) {
       if (seen.has(el)) continue;
       if (el.closest(SKIP_SELECTOR)) continue;
+      if (el.querySelector(".gxc-translation")) continue;
       if (el.getClientRects().length === 0) continue;
 
       const text = normalizeText(el.innerText);
       if (text.length < MIN_LENGTH || text.length > MAX_LENGTH) continue;
-      if (!/[\p{L}]/u.test(text)) continue;
-      if (alreadyTarget(text)) continue;
+      if (!isEnglishText(text)) continue;
       if (el.querySelector(BLOCK_SELECTOR)) continue;
 
       seen.add(el);
@@ -134,11 +152,16 @@
     return String(text || "").replace(/\s+/g, " ").trim();
   }
 
-  function alreadyTarget(text) {
-    if (!settings.targetLang.includes("中文")) return false;
-    const han = (text.match(/[\u4e00-\u9fff]/g) || []).length;
-    const letters = (text.match(/\p{L}/gu) || []).length;
-    return letters > 0 && han / letters > 0.5;
+  function isEnglishText(text) {
+    const letters = text.match(/\p{L}/gu);
+    if (!letters) return false;
+
+    let latin = 0;
+    for (const letter of letters) {
+      if (/[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]/.test(letter)) latin += 1;
+    }
+
+    return latin / letters.length >= LATIN_RATIO;
   }
 
   function pump() {
@@ -360,7 +383,7 @@
 
     clearTimeout(badgeTimer);
     if (autoHide) {
-      badgeTimer = setTimeout(() => hideBadge(), 2600);
+      badgeTimer = setTimeout(() => hideBadge(), 2000);
     }
   }
 

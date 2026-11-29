@@ -19,6 +19,26 @@ export const DEFAULT_PERSONAS = [
   }
 ];
 
+export const DICTIONARY_LIMIT = 1000;
+export const TERM_MAX = 60;
+
+const TERM_SEPARATOR = /[,，、;；\n]+/;
+
+export function parseBulk(raw) {
+  return String(raw || "")
+    .split(TERM_SEPARATOR)
+    .map((chunk) => chunk.trim())
+    .filter(Boolean)
+    .map((chunk) => {
+      const at = chunk.indexOf("=");
+      return {
+        source: (at === -1 ? chunk : chunk.slice(0, at)).trim(),
+        target: at === -1 ? "" : chunk.slice(at + 1).trim()
+      };
+    })
+    .filter((item) => item.source);
+}
+
 export const DEFAULT_SETTINGS = {
   baseUrl: "https://api.openai.com/v1",
   apiKey: "",
@@ -28,13 +48,47 @@ export const DEFAULT_SETTINGS = {
   displayMode: "bilingual",
   batchSize: 8,
   concurrency: 3,
+  pageEnabled: true,
   selectionEnabled: true,
   personas: DEFAULT_PERSONAS,
-  activePersonaId: "general"
+  activePersonaId: "general",
+  dictionary: []
 };
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
+}
+
+function normalizeTerm(raw) {
+  const target = String(raw?.target || "").trim();
+  const explicit = raw?.mode === "keep" || raw?.mode === "translate" ? raw.mode : "";
+  const mode = explicit || (target ? "translate" : "keep");
+  return {
+    id: String(raw?.id || crypto.randomUUID()),
+    source: String(raw?.source || "").trim(),
+    target: mode === "translate" ? target : "",
+    mode
+  };
+}
+
+function normalizeDictionary(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  const seen = new Set();
+  const output = [];
+
+  for (const item of list) {
+    const term = normalizeTerm(item);
+    if (!term.source) continue;
+
+    const key = term.source.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    output.push(term);
+
+    if (output.length >= DICTIONARY_LIMIT) break;
+  }
+
+  return output;
 }
 
 export function normalizeSettings(raw = {}) {
@@ -64,7 +118,9 @@ export function normalizeSettings(raw = {}) {
   merged.temperature = clamp(Number(merged.temperature) || 0, 0, 2);
   merged.batchSize = clamp(Math.round(Number(merged.batchSize) || 8), 1, 20);
   merged.concurrency = clamp(Math.round(Number(merged.concurrency) || 3), 1, 4);
+  merged.pageEnabled = merged.pageEnabled !== false;
   merged.selectionEnabled = merged.selectionEnabled !== false;
+  merged.dictionary = normalizeDictionary(merged.dictionary);
 
   return merged;
 }

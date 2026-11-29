@@ -10,7 +10,7 @@
     <main>
       <header>
         <h1>GXC Translator</h1>
-        <p>划词翻译 · 网页双语翻译 · 自定义模型与人设</p>
+        <p>右键整页翻译 · 划词释义 · 划段对照 · 术语库 · 自定义模型与人设</p>
       </header>
 
       <section class="card">
@@ -51,6 +51,37 @@
       </section>
 
       <section class="card">
+        <div class="card-head">
+          <h2>术语库</h2>
+          <span id="termCount" class="hint"></span>
+        </div>
+        <p class="hint">
+          两种类型：固定不翻译保持原文，固定翻译必须使用指定译文。术语优先于人设卡。
+        </p>
+        <div class="lanes">
+          <div class="lane">
+            <h3><span class="dot keep"></span>固定不翻译<span class="n" id="keepCount">0</span></h3>
+            <div class="chips" id="keepChips"></div>
+            <div class="lane-add">
+              <input id="keepInput" placeholder="输入英文术语，回车添加" spellcheck="false" />
+              <button id="keepAdd" class="secondary" type="button">添加</button>
+            </div>
+          </div>
+          <div class="lane">
+            <h3><span class="dot trans"></span>固定翻译<span class="n" id="transCount">0</span></h3>
+            <div id="transRows"></div>
+            <p class="hint lane-note" id="laneNote">在左侧点「→」把词升级到这里，再填写译文。</p>
+          </div>
+        </div>
+        <p id="termHint" class="hint"></p>
+        <details>
+          <summary>批量导入</summary>
+          <textarea id="bulk" rows="5" placeholder="Pod, Deployment, Service&#10;prompt=提示词"></textarea>
+          <button id="importTerms" class="secondary" type="button">导入</button>
+        </details>
+      </section>
+
+      <section class="card">
         <h2>翻译行为</h2>
         <div class="row">
           <label>
@@ -66,8 +97,12 @@
           </label>
         </div>
         <label class="check">
+          <input id="pageEnabled" type="checkbox" />
+          <span>启用网页翻译（右键菜单与 Alt+T）</span>
+        </label>
+        <label class="check">
           <input id="selectionEnabled" type="checkbox" />
-          <span>启用划词翻译</span>
+          <span>启用划词与划段（右键「划词翻译」「划段翻译」）</span>
         </label>
         <details>
           <summary>高级</summary>

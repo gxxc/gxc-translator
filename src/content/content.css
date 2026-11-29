@@ -14,3 +14,12 @@
 .gxc-original {
   display: none !important;
 }
+
+.gxc-translation.pending {
+  color: #9ca3af;
+}
+
+.gxc-translation.error {
+  color: #dc2626;
+  font-size: 0.92em;
+}

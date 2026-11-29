@@ -54,49 +54,48 @@
         white-space: nowrap;
       }
 
-      .actions {
+      .switch-row {
         display: flex;
-        gap: 8px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 9px 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .switch-row span { font-size: 13px; }
+
+      .switch-row input {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+
+      .note {
+        margin: 10px 0 0;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.6;
       }
 
       button {
+        width: 100%;
+        margin-top: 14px;
         padding: 8px 12px;
         border-radius: 8px;
         border: 1px solid transparent;
         font: inherit;
         cursor: pointer;
-      }
-
-      button:disabled { opacity: 0.55; cursor: default; }
-
-      .primary {
-        flex: 1;
         background: var(--accent);
         color: #ffffff;
       }
 
-      .secondary {
-        background: transparent;
-        border-color: var(--line);
-        color: var(--text);
-      }
-
-      .secondary:hover { background: var(--accent-soft); }
-
       .status {
         min-height: 18px;
-        margin-top: 10px;
+        margin: 8px 0 0;
         color: var(--muted);
-        font-size: 12px;
-      }
-
-      .status.error { color: #dc2626; }
-
-      .link {
-        margin-top: 6px;
-        padding: 4px 0;
-        background: transparent;
-        color: var(--accent);
         font-size: 12px;
       }
     </style>
@@ -106,12 +105,17 @@
       <strong>GXC Translator</strong>
       <span id="model"></span>
     </div>
-    <div class="actions">
-      <button id="translate" class="primary" type="button">翻译此页</button>
-      <button id="restore" class="secondary" type="button">还原</button>
-    </div>
-    <div id="status" class="status"></div>
-    <button id="options" class="link" type="button">设置</button>
-    <script src="popup.js"></script>
+    <label class="switch-row">
+      <span>网页翻译</span>
+      <input id="pageEnabled" type="checkbox" />
+    </label>
+    <label class="switch-row">
+      <span>划词翻译</span>
+      <input id="selectionEnabled" type="checkbox" />
+    </label>
+    <p class="note">网页翻译、划词释义与划段对照都在页面右键菜单中。</p>
+    <button id="options" type="button">设置</button>
+    <p id="status" class="status"></p>
+    <script type="module" src="popup.js"></script>
   </body>
 </html>

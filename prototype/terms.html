@@ -1,0 +1,1171 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>原型 · 术语表（两种类型 / 两种添加方式）</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f2f4f7;
+        --card: #ffffff;
+        --text: #16181d;
+        --muted: #6b7280;
+        --line: #e2e5ea;
+        --accent: #2563eb;
+        --accent-soft: rgba(37, 99, 235, 0.09);
+        --keep: #0f766e;
+        --keep-soft: rgba(15, 118, 110, 0.1);
+        --trans: #7c3aed;
+        --trans-soft: rgba(124, 58, 237, 0.1);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #14161b;
+          --card: #1d2027;
+          --text: #e8eaed;
+          --muted: #98a0ac;
+          --line: #2c313a;
+          --accent: #7aa2ff;
+          --accent-soft: rgba(122, 162, 255, 0.14);
+          --keep: #5eead4;
+          --keep-soft: rgba(94, 234, 212, 0.12);
+          --trans: #c4b5fd;
+          --trans-soft: rgba(196, 181, 253, 0.12);
+        }
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        padding: 28px 24px 120px;
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      }
+
+      header { max-width: 1240px; margin: 0 auto 18px; }
+
+      .kicker {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+      }
+
+      h1 { margin: 10px 0 6px; font-size: 22px; }
+
+      .question { margin: 0; color: var(--muted); font-size: 13px; max-width: 84ch; }
+
+      main {
+        max-width: 1240px;
+        margin: 18px auto 0;
+        display: grid;
+        grid-template-columns: minmax(320px, 0.9fr) minmax(420px, 1.1fr);
+        gap: 16px;
+        align-items: start;
+      }
+
+      @media (max-width: 900px) {
+        main { grid-template-columns: 1fr; }
+      }
+
+      .pane-label {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin: 0 2px 8px;
+        color: var(--muted);
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+      }
+
+      /* ---------- 模拟浏览器 ---------- */
+
+      .browser { overflow: hidden; }
+
+      .browser-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .browser-bar i {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--line);
+        display: inline-block;
+      }
+
+      .browser-url {
+        flex: 1;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--bg);
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      article {
+        padding: 20px 22px 26px;
+        max-height: 430px;
+        overflow: auto;
+        font-size: 13.5px;
+        line-height: 1.85;
+      }
+
+      article h3 { margin: 0 0 10px; font-size: 15px; }
+      article p { margin: 0 0 12px; }
+      ::selection { background: rgba(37, 99, 235, 0.22); }
+
+      .hint-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 12px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 12px;
+      }
+
+      /* ---------- 导入条 ---------- */
+
+      .import {
+        padding: 14px 16px;
+        margin-bottom: 12px;
+      }
+
+      .import h2 {
+        margin: 0 0 4px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .import .sub {
+        margin: 0 0 8px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      textarea {
+        width: 100%;
+        min-height: 62px;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--card);
+        color: var(--text);
+        font: inherit;
+        font-size: 13px;
+        resize: vertical;
+        outline: none;
+      }
+
+      textarea:focus,
+      input:focus,
+      select:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-soft);
+      }
+
+      input,
+      select {
+        padding: 6px 9px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: var(--card);
+        color: var(--text);
+        font: inherit;
+        font-size: 13px;
+        outline: none;
+      }
+
+      button {
+        padding: 7px 13px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        background: var(--accent);
+        color: #fff;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+
+      button.ghost {
+        background: transparent;
+        border-color: var(--line);
+        color: var(--text);
+      }
+
+      button.tiny {
+        padding: 3px 8px;
+        font-size: 12px;
+        background: transparent;
+        border-color: transparent;
+        color: var(--muted);
+      }
+
+      button.tiny:hover { color: var(--text); background: var(--bg); }
+
+      .preview {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+        min-height: 26px;
+      }
+
+      .preview .empty { color: var(--muted); font-size: 12px; }
+
+      .tok {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        border: 1px dashed var(--keep);
+        color: var(--keep);
+        font-size: 12px;
+      }
+
+      .tok.trans {
+        border-style: solid;
+        border-color: var(--trans);
+        color: var(--trans);
+        background: var(--trans-soft);
+      }
+
+      .import-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 10px;
+      }
+
+      .import-actions .count { color: var(--muted); font-size: 12px; }
+
+      /* ---------- 术语卡 ---------- */
+
+      .glossary { padding: 16px; }
+
+      .card-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: 12px;
+      }
+
+      .card-head h2 { margin: 0; font-size: 14px; }
+      .card-head .total { color: var(--muted); font-size: 12px; }
+
+      .badge {
+        display: inline-block;
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 11px;
+        line-height: 1.7;
+      }
+
+      .badge.keep { background: var(--keep-soft); color: var(--keep); }
+      .badge.trans { background: var(--trans-soft); color: var(--trans); }
+
+      /* 变体 A：双栏 */
+
+      .lanes {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+
+      @media (max-width: 560px) {
+        .lanes { grid-template-columns: 1fr; }
+      }
+
+      .lane {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px 12px 14px;
+        min-height: 140px;
+      }
+
+      .lane h3 {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 0 10px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .lane h3 .n { margin-left: auto; color: var(--muted); font-weight: 400; }
+
+      .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+      .dot.keep { background: var(--keep); }
+      .dot.trans { background: var(--trans); }
+
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 6px 4px 10px;
+        border-radius: 999px;
+        background: var(--keep-soft);
+        color: var(--keep);
+        font-size: 12px;
+      }
+
+      .chip button {
+        all: unset;
+        cursor: pointer;
+        padding: 0 3px;
+        color: inherit;
+        opacity: 0.65;
+      }
+
+      .chip button:hover { opacity: 1; }
+
+      .map-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto;
+        gap: 6px;
+        align-items: center;
+        margin-bottom: 6px;
+        font-size: 12px;
+      }
+
+      .map-row .src { word-break: break-word; }
+      .map-row input { padding: 4px 7px; font-size: 12px; }
+
+      .map-row.pending input { border-color: #f59e0b; }
+
+      .pending-tag { color: #f59e0b; font-size: 11px; white-space: nowrap; }
+
+      .row-actions { display: flex; gap: 2px; }
+
+      /* 变体 B：单表 */
+
+      table { width: 100%; border-collapse: collapse; font-size: 13px; }
+
+      th {
+        text-align: left;
+        padding: 6px 8px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 500;
+        border-bottom: 1px solid var(--line);
+      }
+
+      td {
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: middle;
+      }
+
+      tr:last-child td { border-bottom: 0; }
+      td.term { word-break: break-word; }
+      td.target input { width: 100%; padding: 4px 7px; font-size: 12px; }
+      td.target input:disabled { opacity: 0.35; }
+      select.type { padding: 3px 6px; font-size: 12px; }
+
+      /* 变体 C：词块墙 + 映射 */
+
+      .wall {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        padding: 10px;
+        border: 1px dashed var(--line);
+        border-radius: 10px;
+        min-height: 64px;
+      }
+
+      .wall .chip { font-size: 12.5px; }
+
+      .wall-add {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+      }
+
+      .wall-add input { flex: 1; }
+
+      .maplist { margin-top: 14px; }
+
+      .maplist h3 {
+        margin: 0 0 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+
+      .maplist .row {
+        display: grid;
+        grid-template-columns: 1fr 1.1fr auto;
+        gap: 6px;
+        align-items: center;
+        padding: 5px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 12.5px;
+      }
+
+      .maplist .row:last-child { border-bottom: 0; }
+      .maplist input { padding: 4px 7px; font-size: 12px; }
+
+      /* ---------- 状态面板 ---------- */
+
+      .state {
+        max-width: 1240px;
+        margin: 16px auto 0;
+        padding: 16px 18px;
+      }
+
+      .state h2 { margin: 0 0 10px; font-size: 13px; }
+
+      .state-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+
+      @media (max-width: 760px) {
+        .state-grid { grid-template-columns: 1fr; }
+      }
+
+      .state h4 {
+        margin: 0 0 6px;
+        font-size: 11px;
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      .state ul { margin: 0; padding-left: 16px; font-size: 12.5px; }
+      .state li { margin-bottom: 2px; }
+      .state .empty { color: var(--muted); font-size: 12px; }
+
+      .log { margin: 0; padding: 0; list-style: none; font-size: 12.5px; }
+      .log li { padding: 3px 0; border-bottom: 1px dashed var(--line); color: var(--muted); }
+      .log li:last-child { border-bottom: 0; }
+      .log b { color: var(--text); font-weight: 500; }
+
+      /* ---------- 右键菜单 ---------- */
+
+      .menu {
+        position: fixed;
+        z-index: 999;
+        min-width: 210px;
+        padding: 5px;
+        border-radius: 9px;
+        border: 1px solid var(--line);
+        background: var(--card);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+        display: none;
+        font-size: 13px;
+      }
+
+      .menu.open { display: block; }
+
+      .menu button {
+        display: block;
+        width: 100%;
+        text-align: left;
+        padding: 7px 10px;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text);
+        font-size: 13px;
+      }
+
+      .menu button:hover:not(:disabled) { background: var(--accent-soft); }
+      .menu button:disabled { color: var(--muted); opacity: 0.55; cursor: default; }
+      .menu .sep { height: 1px; margin: 4px 6px; background: var(--line); }
+      .menu .tag {
+        float: right;
+        font-size: 10px;
+        color: var(--muted);
+      }
+
+      /* ---------- 浮动切换条 ---------- */
+
+      .switcher {
+        position: fixed;
+        left: 50%;
+        bottom: 20px;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 8px;
+        border-radius: 999px;
+        background: #1c2029;
+        color: #e8eaed;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        font-size: 12px;
+        z-index: 1000;
+      }
+
+      .switcher button {
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: #e8eaed;
+        font-size: 15px;
+      }
+
+      .switcher button:hover { background: rgba(255, 255, 255, 0.12); }
+
+      .switcher .label {
+        min-width: 190px;
+        text-align: center;
+        letter-spacing: 0.02em;
+      }
+
+      .switcher .label b { font-weight: 600; }
+
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 74px;
+        transform: translateX(-50%);
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: #111318;
+        color: #fff;
+        font-size: 12.5px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+        z-index: 1001;
+        max-width: 80vw;
+      }
+
+      .toast.on { opacity: 1; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="kicker">PROTOTYPE · 一次性原型，不是成品</span>
+      <h1>术语表：两种类型 + 两种添加方式</h1>
+      <p class="question">
+        要回答的问题：术语表里「固定翻译」和「固定不翻译」怎么表现在界面上？批量导入（逗号分隔的
+        Pod, Deployment, Service…）和右键「加入术语表」这两种入口怎么衔接？页面翻译与模型请求都是假的，
+        只有术语数据和解析逻辑是真的。用左/右方向键或底部胶囊切换三个变体。
+      </p>
+    </header>
+
+    <main>
+      <section>
+        <div class="pane-label"><span>模拟网页</span><span>选中文本 → 右键</span></div>
+        <div class="card browser">
+          <div class="browser-bar">
+            <i></i><i></i><i></i>
+            <span class="browser-url">https://kubernetes.io/docs/concepts/</span>
+          </div>
+          <article id="article">
+            <h3>Cluster components</h3>
+            <p>
+              Kubernetes runs your workloads inside Pods. A Deployment keeps a set of Pods
+              running and replaces failed ones with new Pods.
+            </p>
+            <p>
+              A Service gives those Pods a stable network address, while an Ingress exposes
+              HTTP routes from outside the cluster. A ConfigMap holds non-sensitive
+              configuration data.
+            </p>
+            <p>
+              A Namespace partitions the cluster into isolated virtual scopes, which is useful
+              when several teams share the same physical cluster.
+            </p>
+            <div class="hint-row">
+              <span>试一下：选中 <b>Deployment</b> 或 <b>ConfigMap</b>，然后点右键。</span>
+              <button id="preview-menu" class="ghost" style="margin-left:auto;padding:3px 10px;font-size:12px">
+                预览右键菜单
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section>
+        <div class="pane-label"><span>设置页 · 术语库</span><span id="variant-tag">变体 A</span></div>
+
+        <div class="card import">
+          <h2>批量导入</h2>
+          <p class="sub">
+            按逗号、顿号、分号或换行拆分；<code>词=译文</code> 会变成固定翻译，只写词则是固定不翻译。
+          </p>
+          <textarea id="bulk">Pod, Deployment, Service, ConfigMap, Ingress, Namespace</textarea>
+          <div class="preview" id="preview"></div>
+          <div class="import-actions">
+            <button id="do-import">导入</button>
+            <button id="do-import-replace" class="ghost">清空后导入</button>
+            <span class="count" id="preview-count"></span>
+          </div>
+        </div>
+
+        <div class="card glossary">
+          <div class="card-head">
+            <h2>术语库</h2>
+            <span class="total" id="total"></span>
+          </div>
+          <div id="list"></div>
+        </div>
+      </section>
+    </main>
+
+    <section class="card state">
+      <h2>当前状态（每次操作后刷新）</h2>
+      <div class="state-grid">
+        <div>
+          <h4>固定不翻译</h4>
+          <div id="state-keep"></div>
+        </div>
+        <div>
+          <h4>固定翻译</h4>
+          <div id="state-trans"></div>
+        </div>
+        <div style="grid-column: 1 / -1">
+          <h4>最近操作</h4>
+          <ul class="log" id="state-log"></ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="menu" id="menu"></div>
+    <div class="toast" id="toast"></div>
+
+    <div class="switcher">
+      <button id="prev" title="上一个变体（←）">‹</button>
+      <span class="label" id="label"></span>
+      <button id="next" title="下一个变体（→）">›</button>
+    </div>
+
+    <script>
+      const VARIANTS = {
+        A: { name: "双栏：不翻译 / 固定翻译 各一栏" },
+        B: { name: "单表：类型是每行的属性" },
+        C: { name: "词块墙 + 映射表" }
+      };
+
+      const SEPARATOR = /[,，、;；\n]+/;
+      const MAX_TERM = 60;
+      const CJK = /[\u2E80-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\uF900-\uFAFF]/;
+
+      function termProblem(text) {
+        if (!text) return "先选中英文词";
+        if (text.length > MAX_TERM) return "太长";
+        if (CJK.test(text)) return "含中文";
+        return "";
+      }
+
+      const state = {
+        variant: "A",
+        terms: [
+          { term: "Kubernetes", type: "keep", target: "" },
+          { term: "cluster", type: "keep", target: "" },
+          { term: "workload", type: "translate", target: "工作负载" },
+          { term: "Ingress", type: "translate", target: "" }
+        ],
+        log: []
+      };
+
+      const el = (id) => document.getElementById(id);
+      const clean = (value) => String(value || "").replace(/\s+/g, " ").trim();
+
+      function parseBulk(raw) {
+        return String(raw || "")
+          .split(SEPARATOR)
+          .map((chunk) => chunk.trim())
+          .filter(Boolean)
+          .map((chunk) => {
+            const at = chunk.indexOf("=");
+            const term = (at === -1 ? chunk : chunk.slice(0, at)).trim();
+            const target = at === -1 ? "" : chunk.slice(at + 1).trim();
+            return { term, target };
+          })
+          .filter((item) => item.term && item.term.length <= MAX_TERM);
+      }
+
+      function findTerm(term) {
+        const key = term.toLowerCase();
+        return state.terms.find((item) => item.term.toLowerCase() === key);
+      }
+
+      function addTerm(term, target, source) {
+        const value = clean(term);
+        if (!value) return { ok: false, reason: "空词条" };
+        if (value.length > MAX_TERM) return { ok: false, reason: "太长" };
+
+        const existing = findTerm(value);
+        if (existing) {
+          note(`已存在：${value}（${existing.type === "keep" ? "固定不翻译" : "固定翻译 → " + existing.target}），未改动`);
+          return { ok: false, reason: "duplicate" };
+        }
+
+        const item = { term: value, type: target ? "translate" : "keep", target: target || "" };
+        state.terms.push(item);
+        note(`从${source}加入：${value}（${item.type === "keep" ? "固定不翻译" : "固定翻译 → " + item.target}）`);
+        return { ok: true, item };
+      }
+
+      function removeTerm(term) {
+        const item = findTerm(term);
+        if (!item) return;
+        state.terms = state.terms.filter((entry) => entry !== item);
+        note(`删除：${item.term}`);
+        renderAll();
+      }
+
+      function setType(term, type) {
+        const item = findTerm(term);
+        if (!item) return;
+        item.type = type;
+        if (type === "keep") item.target = "";
+        note(`改类型：${item.term} → ${type === "keep" ? "固定不翻译" : "固定翻译"}`);
+        renderAll();
+      }
+
+      function setTarget(term, target) {
+        const item = findTerm(term);
+        if (!item) return;
+        item.target = target;
+        item.type = target.trim() ? "translate" : "keep";
+        renderState();
+      }
+
+      function upgradeTerm(term) {
+        const item = findTerm(term);
+        if (!item) return;
+        item.type = "translate";
+        note(`升级为固定翻译：${item.term}（待填译文）`);
+        renderAll();
+        const input = document.querySelector(
+          `input[data-act="target"][data-term="${CSS.escape(item.term)}"]`
+        );
+        if (input) input.focus();
+      }
+
+      function demoteTerm(term) {
+        const item = findTerm(term);
+        if (!item) return;
+        item.type = "keep";
+        item.target = "";
+        note(`改回固定不翻译：${item.term}`);
+        renderAll();
+      }
+
+      function note(text) {
+        state.log.unshift(text);
+        state.log = state.log.slice(0, 6);
+      }
+
+      function toast(text) {
+        const node = el("toast");
+        node.textContent = text;
+        node.classList.add("on");
+        clearTimeout(toast.timer);
+        toast.timer = setTimeout(() => node.classList.remove("on"), 2200);
+      }
+
+      /* ---------------- 渲染 ---------------- */
+
+      function renderAll() {
+        renderList();
+        renderState();
+        renderPreview();
+      }
+
+      function renderList() {
+        const keep = state.terms.filter((item) => item.type === "keep");
+        const trans = state.terms.filter((item) => item.type === "translate");
+        el("total").textContent = `${keep.length} 条不翻译 · ${trans.length} 条固定翻译`;
+        el("variant-tag").textContent = `变体 ${state.variant}`;
+
+        const list = el("list");
+        if (state.variant === "A") list.innerHTML = viewA(keep, trans);
+        if (state.variant === "B") list.innerHTML = viewB();
+        if (state.variant === "C") list.innerHTML = viewC(keep, trans);
+        bindList();
+      }
+
+      function viewA(keep, trans) {
+        const keepItems = keep.length
+          ? keep.map((item) => chip(item.term, { upgrade: true })).join("")
+          : `<span class="empty">还没有词条</span>`;
+
+        const transItems = trans.length
+          ? trans
+              .map(
+                (item) => `
+            <div class="map-row${item.target ? "" : " pending"}">
+              <span class="src">${esc(item.term)}</span>
+              <input data-act="target" data-term="${esc(item.term)}" value="${esc(item.target)}" placeholder="译文" />
+              <span class="row-actions">
+                <button class="tiny" data-act="demote" data-term="${esc(item.term)}" title="改回固定不翻译">←</button>
+                <button class="tiny" data-act="del" data-term="${esc(item.term)}" title="删除">×</button>
+              </span>
+            </div>`
+              )
+              .join("")
+          : `<span class="empty">还没有词条</span>`;
+
+        return `
+          <div class="lanes">
+            <div class="lane">
+              <h3><span class="dot keep"></span>固定不翻译<span class="n">${keep.length}</span></h3>
+              <div class="chips">${keepItems}</div>
+            </div>
+            <div class="lane">
+              <h3><span class="dot trans"></span>固定翻译<span class="n">${trans.length}</span></h3>
+              <div>${transItems}</div>
+            </div>
+          </div>
+          <p class="sub" style="margin:10px 2px 0;color:var(--muted);font-size:12px">
+            ${
+              trans.filter((item) => !item.target).length
+                ? `<span class="pending-tag">${trans.filter((item) => !item.target).length} 条待填译文，填好后才会生效</span>`
+                : "左栏只有词，点「→」升级到右栏再填译文；未填译文的词不生效。"
+            }
+          </p>`;
+      }
+
+      function viewB() {
+        const rows = state.terms.length
+          ? state.terms
+              .map(
+                (item) => `
+            <tr>
+              <td class="term">${esc(item.term)}</td>
+              <td>
+                <select class="type" data-act="type" data-term="${esc(item.term)}">
+                  <option value="keep"${item.type === "keep" ? " selected" : ""}>固定不翻译</option>
+                  <option value="translate"${item.type === "translate" ? " selected" : ""}>固定翻译</option>
+                </select>
+              </td>
+              <td class="target">
+                <input data-act="target" data-term="${esc(item.term)}" value="${esc(item.target)}"
+                  placeholder="${item.type === "keep" ? "—" : "译文"}" ${item.type === "keep" ? "disabled" : ""} />
+              </td>
+              <td><button class="tiny" data-act="del" data-term="${esc(item.term)}">删除</button></td>
+            </tr>`
+              )
+              .join("")
+          : `<tr><td colspan="4" class="empty" style="color:var(--muted);font-size:12px">还没有词条</td></tr>`;
+
+        return `
+          <table>
+            <thead>
+              <tr><th>术语</th><th>类型</th><th>译文</th><th></th></tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+          <p class="sub" style="margin:10px 2px 0;color:var(--muted);font-size:12px">
+            一张表看完所有词；类型是行属性，切换成「固定翻译」后译文框才可编辑。
+          </p>`;
+      }
+
+      function viewC(keep, trans) {
+        const wall = keep.length
+          ? keep.map((item) => chip(item.term, "keep")).join("")
+          : `<span class="empty" style="color:var(--muted);font-size:12px">把词块丢进来</span>`;
+
+        const rows = trans.length
+          ? trans
+              .map(
+                (item) => `
+            <div class="row">
+              <span>${esc(item.term)}</span>
+              <input data-act="target" data-term="${esc(item.term)}" value="${esc(item.target)}" placeholder="译文" />
+              <button class="tiny" data-act="del" data-term="${esc(item.term)}">删除</button>
+            </div>`
+              )
+              .join("")
+          : `<div class="empty" style="color:var(--muted);font-size:12px">还没有固定译法</div>`;
+
+        return `
+          <div style="font-size:12px;color:var(--muted);margin-bottom:6px">
+            固定不翻译 <span class="badge keep">${keep.length}</span>
+          </div>
+          <div class="wall">${wall}</div>
+          <div class="wall-add">
+            <input id="wall-input" placeholder="输入术语，回车加入（默认不翻译）" />
+            <button id="wall-add">加入</button>
+          </div>
+          <div class="maplist">
+            <h3>固定翻译 <span class="badge trans">${trans.length}</span></h3>
+            ${rows}
+          </div>
+          <p class="sub" style="margin:6px 2px 0;color:var(--muted);font-size:12px">
+            不翻译的词是紧凑词块，适合几十上百条机械术语；需要固定译法的词单独成表。
+          </p>`;
+      }
+
+      function chip(term, options = {}) {
+        const upgrade = options.upgrade
+          ? `<button data-act="upgrade" data-term="${esc(term)}" title="升级为固定翻译">→</button>`
+          : "";
+        return `<span class="chip">${esc(term)}${upgrade}<button data-act="del" data-term="${esc(term)}" title="删除">×</button></span>`;
+      }
+
+      function bindList() {
+        const list = el("list");
+        list.querySelectorAll("[data-act]").forEach((node) => {
+          const act = node.dataset.act;
+          const term = node.dataset.term;
+
+          if (act === "del") {
+            node.addEventListener("click", () => removeTerm(term));
+          } else if (act === "upgrade") {
+            node.addEventListener("click", () => upgradeTerm(term));
+          } else if (act === "demote") {
+            node.addEventListener("click", () => demoteTerm(term));
+          } else if (act === "type") {
+            node.addEventListener("change", () => setType(term, node.value));
+          } else if (act === "target") {
+            node.addEventListener("input", () => setTarget(term, node.value));
+            node.addEventListener("change", renderAll);
+          }
+        });
+
+        const wallAdd = el("wall-add");
+        if (wallAdd) {
+          const input = el("wall-input");
+          const submit = () => {
+            const result = addTerm(input.value, "", "手动输入");
+            if (!result.ok) {
+              toast(result.reason === "duplicate" ? "这个词已经在术语表里了" : "请输入有效词条");
+            }
+            input.value = "";
+            renderAll();
+            const again = el("wall-input");
+            if (again) again.focus();
+          };
+          wallAdd.addEventListener("click", submit);
+          input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") submit();
+          });
+        }
+      }
+
+      function renderState() {
+        const keep = state.terms.filter((item) => item.type === "keep");
+        const trans = state.terms.filter((item) => item.type === "translate");
+
+        el("state-keep").innerHTML = keep.length
+          ? `<ul>${keep.map((item) => `<li>${esc(item.term)}</li>`).join("")}</ul>`
+          : `<span class="empty">（空）</span>`;
+
+        el("state-trans").innerHTML = trans.length
+          ? `<ul>${trans
+              .map((item) => `<li>${esc(item.term)} → ${esc(item.target)}</li>`)
+              .join("")}</ul>`
+          : `<span class="empty">（空）</span>`;
+
+        el("state-log").innerHTML = state.log.length
+          ? state.log.map((line) => `<li>${esc(line)}</li>`).join("")
+          : `<li>（还没有操作）</li>`;
+      }
+
+      function renderPreview() {
+        const parsed = parseBulk(el("bulk").value);
+        const box = el("preview");
+
+        if (parsed.length === 0) {
+          box.innerHTML = `<span class="empty">输入后这里会实时显示解析结果</span>`;
+        } else {
+          box.innerHTML = parsed
+            .map((item) =>
+              item.target
+                ? `<span class="tok trans">${esc(item.term)} → ${esc(item.target)}</span>`
+                : `<span class="tok">${esc(item.term)}</span>`
+            )
+            .join("");
+        }
+
+        const keep = parsed.filter((item) => !item.target).length;
+        const trans = parsed.length - keep;
+        el("preview-count").textContent = parsed.length
+          ? `解析出 ${parsed.length} 条：${keep} 条不翻译${trans ? `，${trans} 条固定翻译` : ""}`
+          : "";
+      }
+
+      function esc(value) {
+        return String(value ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      /* ---------------- 变体切换 ---------------- */
+
+      const ORDER = ["A", "B", "C"];
+
+      function setVariant(key) {
+        if (!VARIANTS[key]) return;
+        state.variant = key;
+        el("label").innerHTML = `<b>${key}</b> · ${VARIANTS[key].name}`;
+        const url = new URL(location.href);
+        url.searchParams.set("variant", key);
+        history.replaceState(null, "", url);
+        renderList();
+      }
+
+      function cycle(step) {
+        const index = ORDER.indexOf(state.variant);
+        setVariant(ORDER[(index + step + ORDER.length) % ORDER.length]);
+      }
+
+      el("prev").addEventListener("click", () => cycle(-1));
+      el("next").addEventListener("click", () => cycle(1));
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        const target = event.target;
+        if (target.closest("input, textarea, select, [contenteditable]")) return;
+        event.preventDefault();
+        cycle(event.key === "ArrowLeft" ? -1 : 1);
+      });
+
+      /* ---------------- 导入 ---------------- */
+
+      function runImport(replace) {
+        const parsed = parseBulk(el("bulk").value);
+        if (parsed.length === 0) {
+          toast("没有解析出词条");
+          return;
+        }
+        if (replace) {
+          state.terms = [];
+          note("清空术语库");
+        }
+
+        let added = 0;
+        let duplicate = 0;
+        for (const item of parsed) {
+          const result = addTerm(item.term, item.target, "批量导入");
+          if (result.ok) added += 1;
+          else if (result.reason === "duplicate") duplicate += 1;
+        }
+
+        renderAll();
+        toast(`导入 ${added} 条${duplicate ? `，跳过重复 ${duplicate} 条` : ""}`);
+      }
+
+      el("bulk").addEventListener("input", renderPreview);
+      el("do-import").addEventListener("click", () => runImport(false));
+      el("do-import-replace").addEventListener("click", () => runImport(true));
+
+      /* ---------------- 右键菜单 ---------------- */
+
+      const menu = el("menu");
+      let pendingSelection = "";
+
+      function openMenu(x, y, selection) {
+        pendingSelection = selection;
+        const hasSelection = !!selection;
+        const exists = hasSelection ? findTerm(selection) : null;
+        const problem = termProblem(selection);
+        const blocked = !hasSelection || !!problem || !!exists;
+        const tag = exists
+          ? esc(selection.slice(0, 16))
+          : problem === "先选中英文词"
+            ? ""
+            : problem || esc(selection.slice(0, 16));
+
+        menu.innerHTML = `
+          <button ${hasSelection ? "" : "disabled"}>
+            翻译选中文本<span class="tag">原型未接</span>
+          </button>
+          <div class="sep"></div>
+          <button id="menu-add" ${blocked ? "disabled" : ""}>
+            ${exists ? "已在术语表中" : "加入术语表（不翻译）"}
+            ${tag ? `<span class="tag">${tag}</span>` : ""}
+          </button>
+          <div class="sep"></div>
+          <button disabled>翻译整个网页<span class="tag">原型未接</span></button>
+          <button disabled>还原原网页<span class="tag">原型未接</span></button>
+        `;
+
+        menu.classList.add("open");
+        const width = 240;
+        const height = menu.offsetHeight;
+        menu.style.left = `${Math.min(x, window.innerWidth - width - 8)}px`;
+        menu.style.top = `${Math.min(y, window.innerHeight - height - 8)}px`;
+
+        const addButton = el("menu-add");
+        if (addButton && !addButton.disabled) {
+          addButton.addEventListener("click", () => {
+            const result = addTerm(pendingSelection, "", "右键");
+            closeMenu();
+            renderAll();
+            toast(result.ok ? `已加入术语表：${pendingSelection}` : "这个词已经在术语表里了");
+          });
+        }
+      }
+
+      function closeMenu() {
+        menu.classList.remove("open");
+      }
+
+      el("article").addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        const selection = window.getSelection();
+        const text =
+          selection && !selection.isCollapsed ? clean(selection.toString()).slice(0, MAX_TERM) : "";
+        openMenu(event.clientX, event.clientY, text);
+      });
+
+      el("preview-menu").addEventListener("click", () => {
+        const article = el("article").getBoundingClientRect();
+        openMenu(article.left + 120, article.top + 190, "Deployment");
+      });
+
+      document.addEventListener("mousedown", (event) => {
+        if (menu.classList.contains("open") && !menu.contains(event.target)) closeMenu();
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeMenu();
+      });
+
+      /* ---------------- 启动 ---------------- */
+
+      const initial = new URL(location.href).searchParams.get("variant");
+      setVariant(VARIANTS[initial] ? initial : "A");
+      renderAll();
+      note("原型启动：预置 3 条示例术语");
+      renderState();
+
+      if (new URL(location.href).searchParams.get("menu") === "1") {
+        const box = el("article").getBoundingClientRect();
+        openMenu(box.left + 120, box.top + 190, "Deployment");
+      }
+    </script>
+  </body>
+</html>

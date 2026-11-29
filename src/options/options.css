@@ -254,6 +254,158 @@ summary {
   background: rgba(220, 38, 38, 0.08);
 }
 
+.lanes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 620px) {
+  .lanes { grid-template-columns: 1fr; }
+}
+
+.lane {
+  display: flex;
+  flex-direction: column;
+  min-height: 132px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px 12px;
+}
+
+.lane h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lane h3 .n {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.dot.keep { background: #0f766e; }
+.dot.trans { background: #7c3aed; }
+
+.chips {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px 3px 10px;
+  border-radius: 999px;
+  background: rgba(15, 118, 110, 0.1);
+  color: #0f766e;
+  font-size: 12px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .chip {
+    background: rgba(94, 234, 212, 0.12);
+    color: #5eead4;
+  }
+}
+
+.chip-action {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.chip-action:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.chip-action:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.lane-add {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.lane-add input {
+  flex: 1;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+.lane-add button {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.map-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 0;
+  font-size: 12.5px;
+}
+
+.map-row .src {
+  word-break: break-word;
+}
+
+.map-row input {
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+.map-row.pending input {
+  border-color: #f59e0b;
+}
+
+.pending-tag {
+  color: #f59e0b;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.lane-note {
+  margin: 10px 0 0;
+}
+
+#importTerms {
+  margin-top: 8px;
+}
+
 footer {
   display: flex;
   align-items: center;

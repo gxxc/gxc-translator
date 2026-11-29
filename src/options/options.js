@@ -1,8 +1,9 @@
-import { normalizeSettings } from "../lib/defaults.js";
+import { normalizeSettings, DICTIONARY_LIMIT, parseBulk } from "../lib/defaults.js";
 
 const $ = (id) => document.getElementById(id);
 let settings = normalizeSettings();
 let flashTimer = null;
+let termFlashTimer = null;
 
 init();
 
@@ -12,6 +13,13 @@ async function init() {
   fill();
 
   $("addPersona").addEventListener("click", addPersona);
+  $("keepAdd").addEventListener("click", addKeepTerm);
+  $("keepInput").addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    addKeepTerm();
+  });
+  $("importTerms").addEventListener("click", importTerms);
   $("save").addEventListener("click", save);
   $("test").addEventListener("click", test);
 }
@@ -23,10 +31,12 @@ function fill() {
   $("temperature").value = settings.temperature;
   $("targetLang").value = settings.targetLang;
   $("displayMode").value = settings.displayMode;
+  $("pageEnabled").checked = settings.pageEnabled;
   $("selectionEnabled").checked = settings.selectionEnabled;
   $("batchSize").value = settings.batchSize;
   $("concurrency").value = settings.concurrency;
   renderPersonas();
+  renderTerms();
 }
 
 function renderPersonas() {
@@ -94,6 +104,180 @@ function addPersona() {
   renderPersonas();
 }
 
+function renderTerms() {
+  const keep = settings.dictionary.filter((term) => term.mode !== "translate");
+  const trans = settings.dictionary.filter((term) => term.mode === "translate");
+
+  $("termCount").textContent = `${settings.dictionary.length} / ${DICTIONARY_LIMIT}`;
+  $("keepCount").textContent = keep.length;
+  $("transCount").textContent = trans.length;
+
+  const pending = trans.filter((term) => !term.target).length;
+  const note = $("laneNote");
+  note.textContent = pending
+    ? `${pending} 条待填译文，填好后才会生效`
+    : "在左侧点「→」把词升级到这里，再填写译文。";
+  note.className = pending ? "hint lane-note pending-tag" : "hint lane-note";
+
+  renderKeep(keep);
+  renderTrans(trans);
+}
+
+function renderKeep(items) {
+  const box = $("keepChips");
+  box.textContent = "";
+
+  if (items.length === 0) {
+    const empty = document.createElement("span");
+    empty.className = "hint";
+    empty.textContent = "还没有词条";
+    box.appendChild(empty);
+    return;
+  }
+
+  for (const term of items) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+
+    const label = document.createElement("span");
+    label.textContent = term.source;
+
+    const upgrade = document.createElement("button");
+    upgrade.type = "button";
+    upgrade.className = "chip-action";
+    upgrade.textContent = "→";
+    upgrade.title = "升级为固定翻译";
+    upgrade.addEventListener("click", () => upgradeTerm(term));
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "chip-action";
+    remove.textContent = "×";
+    remove.title = "删除";
+    remove.addEventListener("click", () => dropTerm(term));
+
+    chip.append(label, upgrade, remove);
+    box.appendChild(chip);
+  }
+}
+
+function renderTrans(items) {
+  const box = $("transRows");
+  box.textContent = "";
+
+  if (items.length === 0) {
+    const empty = document.createElement("span");
+    empty.className = "hint";
+    empty.textContent = "还没有词条";
+    box.appendChild(empty);
+    return;
+  }
+
+  for (const term of items) {
+    const row = document.createElement("div");
+    row.className = term.target ? "map-row" : "map-row pending";
+
+    const label = document.createElement("span");
+    label.className = "src";
+    label.textContent = term.source;
+
+    const input = document.createElement("input");
+    input.value = term.target;
+    input.placeholder = "译文（必填）";
+    input.spellcheck = false;
+    input.dataset.termId = term.id;
+    input.addEventListener("input", () => {
+      term.target = input.value;
+    });
+    input.addEventListener("change", renderTerms);
+
+    const demote = document.createElement("button");
+    demote.type = "button";
+    demote.className = "chip-action";
+    demote.textContent = "←";
+    demote.title = "改回固定不翻译";
+    demote.addEventListener("click", () => demoteTerm(term));
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "chip-action";
+    remove.textContent = "×";
+    remove.title = "删除";
+    remove.addEventListener("click", () => dropTerm(term));
+
+    const actions = document.createElement("span");
+    actions.className = "row-actions";
+    actions.append(demote, remove);
+
+    row.append(label, input, actions);
+    box.appendChild(row);
+  }
+}
+
+function upgradeTerm(term) {
+  term.mode = "translate";
+  renderTerms();
+  const input = document.querySelector(`input[data-term-id="${term.id}"]`);
+  if (input) input.focus();
+}
+
+function demoteTerm(term) {
+  term.mode = "keep";
+  term.target = "";
+  renderTerms();
+}
+
+function dropTerm(term) {
+  settings.dictionary = settings.dictionary.filter((item) => item.id !== term.id);
+  renderTerms();
+}
+
+function addKeepTerm() {
+  const value = $("keepInput").value.trim();
+  if (!value) return;
+
+  if (settings.dictionary.some((item) => item.source.toLowerCase() === value.toLowerCase())) {
+    termFlash("这个词已在术语库中");
+    return;
+  }
+  if (settings.dictionary.length >= DICTIONARY_LIMIT) {
+    termFlash(`术语库最多 ${DICTIONARY_LIMIT} 条`);
+    return;
+  }
+
+  settings.dictionary.push({ id: crypto.randomUUID(), source: value, target: "", mode: "keep" });
+  $("keepInput").value = "";
+  renderTerms();
+}
+
+function importTerms() {
+  const existing = new Set(settings.dictionary.map((term) => term.source.toLowerCase()));
+  let added = 0;
+  let duplicate = 0;
+
+  for (const { source, target } of parseBulk($("bulk").value)) {
+    const key = source.toLowerCase();
+    if (existing.has(key)) {
+      duplicate += 1;
+      continue;
+    }
+    if (settings.dictionary.length >= DICTIONARY_LIMIT) break;
+
+    existing.add(key);
+    settings.dictionary.push({
+      id: crypto.randomUUID(),
+      source,
+      target,
+      mode: target ? "translate" : "keep"
+    });
+    added += 1;
+  }
+
+  $("bulk").value = "";
+  renderTerms();
+  termFlash(duplicate > 0 ? `导入 ${added} 条，跳过重复 ${duplicate} 条` : `导入 ${added} 条`);
+}
+
 function readForm() {
   return {
     ...settings,
@@ -103,6 +287,7 @@ function readForm() {
     temperature: Number($("temperature").value) || 0,
     targetLang: $("targetLang").value.trim() || "简体中文",
     displayMode: $("displayMode").value,
+    pageEnabled: $("pageEnabled").checked,
     selectionEnabled: $("selectionEnabled").checked,
     batchSize: Number($("batchSize").value) || 8,
     concurrency: Number($("concurrency").value) || 3
@@ -143,6 +328,17 @@ function flash(text) {
   node.className = "hint ok";
   clearTimeout(flashTimer);
   flashTimer = setTimeout(() => {
+    node.textContent = "";
+    node.className = "hint";
+  }, 2000);
+}
+
+function termFlash(text) {
+  const node = $("termHint");
+  node.textContent = text;
+  node.className = "hint ok";
+  clearTimeout(termFlashTimer);
+  termFlashTimer = setTimeout(() => {
     node.textContent = "";
     node.className = "hint";
   }, 2000);
