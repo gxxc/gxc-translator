@@ -1,6 +1,6 @@
 # popup 词典下拉框
 
-**Status**: open
+**Status**: done
 
 **Blocked by**: 01, 02
 
