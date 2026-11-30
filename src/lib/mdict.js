@@ -260,6 +260,8 @@ export async function openMdict(fileLike) {
   const read = async (start, end) => {
     const slice = await fileLike.slice(start, end);
     if (slice instanceof Uint8Array) return slice;
+    if (slice instanceof ArrayBuffer) return new Uint8Array(slice);
+    if (typeof slice.arrayBuffer === "function") return new Uint8Array(await slice.arrayBuffer());
     return new Uint8Array(slice);
   };
 
