@@ -54,6 +54,40 @@ test("stores dictionary metadata and indexes", async () => {
   assert.equal(await store.activeId(), "");
 });
 
+test("clears the active dictionary", async () => {
+  const store = createDictionaryStore({ indexedDB: new FakeIndexedDB(), storage: fakeStorage() });
+  await store.add(meta("one"), { keys: ["apple"] });
+  await store.add(meta("two"), { keys: ["banana"] });
+  await store.setActive("two");
+
+  await store.clearActive();
+
+  assert.equal(await store.activeId(), "");
+});
+
+test("clearing the active dictionary never auto-selects another", async () => {
+  const store = createDictionaryStore({ indexedDB: new FakeIndexedDB(), storage: fakeStorage() });
+  await store.add(meta("one"), { keys: ["apple"] });
+  await store.add(meta("two"), { keys: ["banana"] });
+  await store.setActive("one");
+
+  await store.clearActive();
+  assert.equal(await store.activeId(), "");
+
+  await store.clearActive();
+  assert.equal(await store.activeId(), "");
+});
+
+test("clearing an active dictionary that no longer exists does not throw", async () => {
+  const storage = fakeStorage();
+  storage.values.set("settings", { settings: { activeDictionaryId: "gone" } });
+  const store = createDictionaryStore({ indexedDB: new FakeIndexedDB(), storage });
+
+  await store.clearActive();
+
+  assert.equal(await store.activeId(), "");
+});
+
 test("creates the object stores when upgrading a database that has none", async () => {
   const indexedDB = new FakeIndexedDB();
   indexedDB.databases.set("gxc-dictionary", { version: 1, stores: new Map(), keyPaths: new Map() });
