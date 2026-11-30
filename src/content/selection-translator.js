@@ -290,6 +290,15 @@
           font-size: 20px; font-weight: 600; letter-spacing: -0.01em;
           word-break: break-word;
         }
+        .word-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+        .homograph { color: #6b7280; font-size: 12px; }
+        .redirect { color: #6b7280; font-size: 12px; }
+        .badge {
+          flex: 0 0 auto; padding: 1px 6px; border-radius: 999px; font-size: 11px;
+          color: #2563eb; background: rgba(37, 99, 235, 0.1);
+        }
+        .badge.ai { color: #7c3aed; background: rgba(124, 58, 237, 0.1); }
+        .label { padding: 0 5px; border: 1px solid rgba(107, 114, 128, 0.35); border-radius: 5px; font-size: 10px; color: #6b7280; }
         .phonetic { color: #6b7280; font-size: 13px; word-break: break-all; }
         .senses { margin-top: 6px; }
         .group-title {
@@ -300,6 +309,15 @@
         .group-title b { color: #2563eb; font-style: italic; font-size: 12px; }
         .senses ol { margin: 4px 0 0; padding-left: 20px; }
         .senses li { padding: 1px 0; word-break: break-word; }
+        .signpost { color: #6b7280; }
+        .def-en { display: block; }
+        .def-zh { display: block; color: #4b5563; }
+        .example {
+          margin-top: 4px; padding: 5px 7px; border-left: 2px solid rgba(37, 99, 235, 0.4);
+          background: rgba(37, 99, 235, 0.04); color: #4b5563; font-size: 12px;
+        }
+        .example button { margin-left: 5px; vertical-align: baseline; }
+        .senses button.expand { margin-top: 4px; }
         .loading { color: #9ca3af; padding: 8px 0; }
         .error { color: #dc2626; font-size: 13px; padding: 8px 0; }
         button {
@@ -312,6 +330,8 @@
           .head, .phonetic, .group-title { color: #9ca3af; }
           .group-title { border-bottom-color: rgba(255, 255, 255, 0.09); }
           button { color: #93b4ff; }
+          .def-zh, .example, .signpost, .homograph, .redirect { color: #9ca3af; }
+          .example { background: rgba(147, 180, 255, 0.07); }
         }
       </style>
       <div class="card">
@@ -339,7 +359,7 @@
     cardRect = payload.rect;
     position(cardRect);
     lookup(id, payload.text, (entry) => {
-      copyText = formatEntry(entry);
+      copyText = entry.source === "longman" ? formatLongman(entry) : formatEntry(entry);
     });
   }
 
@@ -350,6 +370,20 @@
       return `${index + 1}. ${pos}${sense.def}`;
     });
     return [head, ...lines].join("\n");
+  }
+
+  function formatLongman(entry) {
+    const lines = [];
+    entry.homographs.forEach((homograph) => {
+      homograph.posGroups.forEach((group) => {
+        lines.push(`${homograph.index ? `${homograph.index} ` : ""}${group.pos || ""}`.trim());
+        group.senses.forEach((sense, index) => {
+          const example = sense.example?.en ? ` 例：${sense.example.en}` : "";
+          lines.push(`${index + 1}. ${sense.defEn}${sense.defZh ? ` ${sense.defZh}` : ""}${example}`);
+        });
+      });
+    });
+    return [entry.word, ...lines].join("\n");
   }
 
   function position(rect) {
@@ -380,16 +414,20 @@
     if (!response.ok || !response.entry) {
       const error = document.createElement("div");
       error.className = "error";
-      error.textContent = response.error || "查询失败";
+      const messages = {
+        needsPermission: "词典文件权限已失效，请到设置页重新授权",
+        notFound: "朗文未收录，AI 兜底已关闭",
+        tooLong: "选中内容太长，请使用「划段翻译」",
+        notWord: "选中内容像是整句，请使用「划段翻译」"
+      };
+      error.textContent = messages[response.code] || response.error || "查询失败";
       body.append(error);
       settle();
       return;
     }
 
     const entry = response.entry;
-    shadow.querySelector(".term").textContent = entry.word || text;
-    shadow.querySelector(".phonetic").textContent = entry.phonetic || "";
-    body.append(renderSenses(entry));
+    renderEntry(entry, text);
     onEntry(entry);
     settle();
   }
@@ -436,6 +474,153 @@
     }
 
     return list;
+  }
+
+  function renderEntry(entry, text) {
+    const body = shadow.querySelector(".body");
+    shadow.querySelector(".term").textContent = entry.word || text;
+    shadow.querySelector(".phonetic").textContent = entry.phonetic || "";
+    if (entry.source !== "longman") {
+      const head = shadow.querySelector(".head");
+      const source = document.createElement("span");
+      source.className = "badge ai";
+      source.textContent = "AI";
+      head.insertBefore(source, head.querySelector(".actions"));
+      body.append(renderSenses(entry));
+      return;
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "word-meta";
+    if (entry.redirectFrom) {
+      const redirect = document.createElement("span");
+      redirect.className = "redirect";
+      redirect.textContent = `${entry.redirectFrom} → ${entry.word}`;
+      meta.append(redirect);
+    }
+
+    const head = shadow.querySelector(".head");
+    const source = document.createElement("span");
+    source.className = "badge";
+    source.textContent = "朗文";
+    const audioActions = document.createElement("span");
+    audioActions.className = "actions audio-actions";
+    ["us", "uk"].forEach((voice) => {
+      const key = entry.audio?.[voice];
+      if (!key) return;
+      const button = document.createElement("button");
+      button.textContent = voice === "us" ? "美音" : "英音";
+      button.addEventListener("click", () => playAudio(key));
+      audioActions.append(button);
+    });
+    head.insertBefore(audioActions, head.querySelector(".actions"));
+    head.insertBefore(source, audioActions);
+    body.append(meta, renderLongman(entry));
+  }
+
+  function renderLongman(entry) {
+    const root = document.createElement("div");
+    root.className = "senses";
+    entry.homographs.forEach((homograph) => {
+      homograph.posGroups.forEach((group) => {
+        const title = document.createElement("div");
+        title.className = "group-title";
+        const pos = document.createElement("b");
+        pos.textContent = group.pos || "";
+        const name = document.createElement("span");
+        const label = posName(group.pos || "");
+        name.textContent = [homograph.index ? String(homograph.index) : "", label].filter(Boolean).join(" · ");
+        if (name.textContent || pos.textContent) title.append(pos, name);
+        root.append(title);
+
+        const ol = document.createElement("ol");
+        ol.hidden = group.senses.length === 0;
+        group.senses.slice(0, 8).forEach((sense) => ol.append(renderSense(sense)));
+        root.append(ol);
+
+        if (group.senses.length > 8) {
+          const expand = document.createElement("button");
+          expand.className = "expand";
+          expand.textContent = `展开全部 ${group.senses.length}`;
+          expand.addEventListener("click", () => {
+            ol.textContent = "";
+            group.senses.forEach((sense) => ol.append(renderSense(sense)));
+            expand.remove();
+            settle();
+          });
+          root.append(expand);
+        }
+      });
+    });
+    return root;
+  }
+
+  function renderSense(sense) {
+    const li = document.createElement("li");
+    if (sense.signpost) {
+      const signpost = document.createElement("span");
+      signpost.className = "signpost";
+      signpost.textContent = `${sense.signpost} `;
+      li.append(signpost);
+    }
+
+    const english = document.createElement("span");
+    english.className = "def-en";
+    english.textContent = sense.defEn;
+    li.append(english);
+    if (sense.defZh) {
+      const chinese = document.createElement("span");
+      chinese.className = "def-zh";
+      chinese.textContent = sense.defZh;
+      li.append(chinese);
+    }
+
+    const labels = document.createElement("div");
+    sense.labels.forEach((label) => {
+      const badge = document.createElement("span");
+      badge.className = "label";
+      badge.textContent = label;
+      labels.append(badge);
+    });
+    if (labels.childElementCount) li.append(labels);
+
+    if (sense.example && (sense.example.en || sense.example.zh)) {
+      const example = document.createElement("div");
+      example.className = "example";
+      const text = [sense.example.en, sense.example.zh].filter(Boolean).join("  ");
+      example.append(document.createTextNode(text));
+      if (sense.example.audio) {
+        const button = document.createElement("button");
+        button.textContent = "▶";
+        button.addEventListener("click", () => playAudio(sense.example.audio));
+        example.append(button);
+      }
+      li.append(example);
+    }
+    return li;
+  }
+
+  async function playAudio(key) {
+    const response = await send({ type: "gxc:audio", key });
+    if (!response.ok) {
+      toast("发音暂时不可用");
+      return;
+    }
+    try {
+      new Audio(`data:${response.mime || "audio/mpeg"};base64,${response.base64}`).play().catch(() => toast("发音暂时不可用"));
+    } catch {
+      toast("发音暂时不可用");
+    }
+  }
+
+  function toast(text) {
+    if (!shadow || !host) return;
+    shadow.querySelectorAll(".audio-toast").forEach((node) => node.remove());
+    const note = document.createElement("div");
+    note.className = "audio-toast error";
+    note.textContent = text;
+    shadow.querySelector(".body").append(note);
+    setTimeout(() => note.remove(), 2500);
   }
 
   function posName(pos) {

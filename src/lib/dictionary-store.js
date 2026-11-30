@@ -1,0 +1,163 @@
+function defaultIndexedDB() {
+  return globalThis.indexedDB;
+}
+
+function defaultStorage() {
+  return globalThis.chrome?.storage?.local;
+}
+
+function requestValue(request) {
+  if (request?.then) return request;
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function transactionDone(transaction) {
+  if (transaction?.then) return transaction;
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error || new Error("词典存储事务中断"));
+    transaction.onerror = () => reject(transaction.error || new Error("词典存储事务失败"));
+  });
+}
+
+function waitForOpen(request) {
+  return new Promise((resolve, reject) => {
+    request.onupgradeneeded = (event) => {
+      if (request.originalOnUpgrade) request.originalOnUpgrade(event);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export function createDictionaryStore({ indexedDB = defaultIndexedDB(), storage = defaultStorage() } = {}) {
+  const openDatabase = () => {
+    if (!indexedDB) throw new Error("IndexedDB 不可用");
+    const request = indexedDB.open("gxc-dictionary", 1);
+    request.originalOnUpgrade = request.onupgradeneeded;
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains("dictionaries")) {
+        database.createObjectStore("dictionaries", { keyPath: "id" });
+      }
+      if (!database.objectStoreNames.contains("indexes")) {
+        database.createObjectStore("indexes");
+      }
+    };
+    return waitForOpen(request);
+  };
+
+  const withDatabase = async (callback) => {
+    const database = await openDatabase();
+    try {
+      return await callback(database);
+    } finally {
+      database.close();
+    }
+  };
+
+  const withStores = async (callback, mode) =>
+    withDatabase((database) => {
+      const transaction = database.transaction(["dictionaries", "indexes"], mode);
+      const result = callback(transaction.objectStore("dictionaries"), transaction.objectStore("indexes"), transaction);
+      return transactionDone(transaction).then(() => result);
+    });
+
+  const fallbackActive = async () => {
+    const all = await list();
+    const activeId = all.find((item) => item.status === "ok")?.id || all[0]?.id || "";
+    await saveActive(activeId);
+    return activeId;
+  };
+
+  const saveActive = async (id) => {
+    if (!storage) throw new Error("chrome.storage.local 不可用");
+    const stored = await storage.get("settings");
+    const settings = stored.settings || {};
+    await storage.set({ settings: { ...settings, activeDictionaryId: id } });
+    return id;
+  };
+
+  const bumpRevision = async () => {
+    if (!storage) return;
+    const stored = await storage.get("settings");
+    const settings = stored.settings || {};
+    await storage.set({
+      settings: {
+        ...settings,
+        dictionaryRevision: (Number(settings.dictionaryRevision) || 0) + 1
+      }
+    });
+  };
+
+  const list = async () =>
+    withDatabase(async (database) =>
+      requestValue(database.transaction("dictionaries", "readonly").objectStore("dictionaries").getAll())
+    );
+
+  const get = async (id) =>
+    withDatabase(async (database) =>
+      requestValue(database.transaction("dictionaries", "readonly").objectStore("dictionaries").get(id))
+    );
+
+  const getIndex = async (id) =>
+    withDatabase(async (database) =>
+      requestValue(database.transaction("indexes", "readonly").objectStore("indexes").get(id))
+    );
+
+  const add = async (meta, dictionaryIndex) => {
+    if (!meta?.id) throw new Error("词典缺少 id");
+    const previous = await get(meta.id);
+    await withStores((dictionaries, indexes) => {
+      dictionaries.put(meta);
+      indexes.put(dictionaryIndex, meta.id);
+    }, "readwrite");
+    if (previous) return meta;
+    await bumpRevision();
+    const all = await list();
+    if (all.length === 1) await saveActive(meta.id);
+    return meta;
+  };
+
+  const update = async (id, patch) => {
+    const current = await get(id);
+    if (!current) throw new Error("词典不存在");
+    const next = { ...current, ...patch, id };
+    await withDatabase((database) => {
+      const transaction = database.transaction("dictionaries", "readwrite");
+      transaction.objectStore("dictionaries").put(next);
+      return transactionDone(transaction);
+    });
+    return next;
+  };
+
+  const remove = async (id) => {
+    const current = await get(id);
+    if (!current) return false;
+    await withStores((dictionaries, indexes) => {
+      dictionaries.delete(id);
+      indexes.delete(id);
+    }, "readwrite");
+    const active = await activeId();
+    if (active === id) await fallbackActive();
+    await bumpRevision();
+    return true;
+  };
+
+  const activeId = async () => {
+    if (!storage) throw new Error("chrome.storage.local 不可用");
+    const stored = await storage.get("settings");
+    return stored.settings?.activeDictionaryId || "";
+  };
+
+  const setActive = async (id) => {
+    const dictionary = await get(id);
+    if (!dictionary) throw new Error("词典不存在");
+    return saveActive(id);
+  };
+
+  return { list, get, add, remove, update, getIndex, activeId, setActive };
+}

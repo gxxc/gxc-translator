@@ -1,9 +1,16 @@
-import { activeEndpoint, loadSettings, normalizeSettings, TERM_MAX } from "../lib/defaults.js";
+import { loadSettings, normalizeSettings, TERM_MAX } from "../lib/defaults.js";
 import { buildTermInstruction, matchTerms } from "../lib/terms.js";
+import { createDictionaryStore } from "../lib/dictionary-store.js";
+import { lookupWord } from "../lib/lookup.js";
+import { openMdictFromIndex, resourceKey } from "../lib/mdict.js";
 
 const CACHE_LIMIT = 600;
 const WORD_MAX = 80;
 const cache = new Map();
+const lookupCache = new Map();
+const readers = new Map();
+let readersRevision = -1;
+const dictionaryStore = createDictionaryStore();
 const LOCAL_HOST = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(?::|\/|$)/i;
 const CJK = /[\u2E80-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\uF900-\uFAFF]/;
 const MENU = {
@@ -59,6 +66,8 @@ async function handle(message, sender) {
       return translate(message);
     case "gxc:lookup":
       return lookup(message);
+    case "gxc:audio":
+      return audio(message);
     case "gxc:glossary":
       return addGlossary(sender?.tab?.id, message.text);
     case "gxc:page":
@@ -225,23 +234,68 @@ function validate(settings) {
 }
 
 async function lookup({ text, settings: override }) {
-  const word = String(text || "").replace(/\s+/g, " ").trim();
-  if (!word) return { ok: false, error: "请先选中要查询的词" };
-  if (word.length > WORD_MAX) {
-    return { ok: false, error: "选中的内容太长，请使用「划段翻译」" };
-  }
+  return lookupWord(text, {
+    normalizeSettings,
+    loadSettings: async () => override || (await loadSettings()),
+    dictionary: dictionaryStore,
+    openReader: openDictionaryReader,
+    askAi: askAiLookup,
+    cache: lookupCache
+  });
+}
 
-  const settings = override ? normalizeSettings(override) : await loadSettings();
+async function askAiLookup(word, settings) {
   const problem = validate(settings);
-  if (problem) return { ok: false, error: problem };
+  if (problem) throw new Error(problem);
+  return parseLookup(await requestLookup(word, settings), word);
+}
 
-  const key = ["lookup", activeEndpoint(settings).id, settings.targetLang, word].join("\u0000");
-  if (cache.has(key)) return { ok: true, entry: cache.get(key) };
+async function openDictionaryReader(id) {
+  const revision = Number((await loadSettings()).dictionaryRevision) || 0;
+  if (revision !== readersRevision) {
+    readers.clear();
+    readersRevision = revision;
+  }
+  if (readers.has(id)) return readers.get(id);
 
-  const entry = parseLookup(await requestLookup(word, settings), word);
-  cache.set(key, entry);
-  trimCache();
-  return { ok: true, entry };
+  const dictionary = await dictionaryStore.get(id);
+  const handle = dictionary?.mdxHandle;
+  if (!handle || typeof handle.queryPermission !== "function" || typeof handle.getFile !== "function") {
+    return null;
+  }
+  if ((await handle.queryPermission({ mode: "read" })) !== "granted") return null;
+
+  const index = await dictionaryStore.getIndex(id);
+  if (!index?.info) return null;
+  const reader = openMdictFromIndex(await handle.getFile(), index);
+  if (index.mddIndex && dictionary.mddHandle && (await dictionary.mddHandle.queryPermission({ mode: "read" })) === "granted") {
+    reader.audio = openMdictFromIndex(await dictionary.mddHandle.getFile(), index.mddIndex);
+  }
+  readers.set(id, reader);
+  return reader;
+}
+
+async function audio({ key }) {
+  const id = await dictionaryStore.activeId();
+  if (!id) return { ok: false, error: "没有当前词典" };
+
+  const reader = await openDictionaryReader(id);
+  if (!reader) return { ok: false, error: "词典文件权限已失效，请到设置页重新授权" };
+  if (!reader.audio) return { ok: false, error: "当前词典没有发音资源" };
+
+  const resource = resourceKey(key);
+  if (!resource || !/\.mp3$/i.test(resource)) return { ok: false, error: "不支持的音频格式" };
+  const bytes = await reader.audio.resource(resource);
+  if (!bytes) return { ok: false, error: "发音资源不存在" };
+  return { ok: true, base64: toBase64(bytes), mime: "audio/mpeg" };
+}
+
+function toBase64(bytes) {
+  let binary = "";
+  for (let start = 0; start < bytes.length; start += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  }
+  return btoa(binary);
 }
 
 async function requestLookup(word, settings) {

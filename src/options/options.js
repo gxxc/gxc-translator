@@ -1,17 +1,30 @@
 import { normalizeSettings, DICTIONARY_LIMIT, parseBulk } from "../lib/defaults.js";
+import { formatSize, pairDictionaryFiles, probeStructure } from "../lib/dictionaries.js";
+import { createDictionaryStore } from "../lib/dictionary-store.js";
+import { createImporter, STAGES } from "../lib/dictionary-import.js";
+import { canActivate, describeDictionary, sortDictionaries } from "../lib/dictionary-view.js";
 
 const $ = (id) => document.getElementById(id);
 let settings = normalizeSettings();
 let flashTimer = null;
 let termFlashTimer = null;
 let endpointFlashTimer = null;
+let dictionaryEntries = [];
+let dictionaryStore = null;
+let importDictionary = null;
+let importController = null;
+let selectedDictionaryKeys = new Set();
+let pickedDirectory = null;
 
 init();
 
 async function init() {
   const stored = await chrome.storage.local.get("settings");
   settings = normalizeSettings(stored.settings);
+  dictionaryStore = createDictionaryStore();
+  importDictionary = createImporter({ store: dictionaryStore });
   fill();
+  renderStoredDictionaries();
 
   $("addPersona").addEventListener("click", addPersona);
   $("addEndpoint").addEventListener("click", addEndpoint);
@@ -22,6 +35,12 @@ async function init() {
     addKeepTerm();
   });
   $("importTerms").addEventListener("click", importTerms);
+  $("rescanDictionary").addEventListener("click", () => rescanCurrentDictionary());
+  $("pickDictionary").addEventListener("click", pickDictionaryDirectory);
+  $("cancelDictionary").addEventListener("click", cancelDictionaryConfirm);
+  $("confirmDictionary").addEventListener("click", confirmDictionary);
+  $("cancelDictionaryImport").addEventListener("click", cancelDictionaryImport);
+  $("aiFallback").addEventListener("change", saveAiFallback);
   $("save").addEventListener("click", save);
 }
 
@@ -33,9 +52,11 @@ function fill() {
   $("selectionEnabled").checked = settings.selectionEnabled;
   $("batchSize").value = settings.batchSize;
   $("concurrency").value = settings.concurrency;
+  $("aiFallback").checked = settings.aiFallback;
   renderEndpoints();
   renderPersonas();
   renderTerms();
+  renderStoredDictionaries();
 }
 
 function renderEndpoints() {
@@ -246,6 +267,470 @@ function renderTerms() {
 
   renderKeep(keep);
   renderTrans(trans);
+}
+
+async function pickDictionaryDirectory() {
+  let directory;
+  try {
+    directory = await window.showDirectoryPicker({ mode: "read" });
+  } catch (error) {
+    resetDictionarySelection(error.name === "AbortError" ? "已取消选择目录" : "无法选择目录");
+    return;
+  }
+  pickedDirectory = directory;
+
+  $("dictionaryHint").textContent = "正在读取目录…";
+  $("dictionaryHint").className = "hint";
+  $("dictionaryPath").value = directory.name;
+  const directFiles = [];
+  try {
+    for await (const handle of directory.values()) {
+      if (handle.kind === "file") directFiles.push(await handle.getFile());
+    }
+  } catch (error) {
+    resetDictionarySelection(error.name === "NotAllowedError" ? "没有读取所选目录的权限" : "读取目录失败");
+    return;
+  }
+
+  const pairs = pairDictionaryFiles(directFiles);
+  if (pairs.length === 0) {
+    resetDictionarySelection("当前目录没有 .mdx/.mdd，请选择具体词典文件夹。根目录那一层通常只有子文件夹，没有词典文件。", "error");
+    return;
+  }
+
+  const probed = [];
+  for (const pair of pairs) {
+    let structure = "unsupported";
+    let probeError = "";
+    let fileHandle = null;
+    let mddHandle = null;
+    try {
+      fileHandle = await directory.getFileHandle(pair.mdx.name);
+      mddHandle = pair.mdd ? await directory.getFileHandle(pair.mdd.name) : null;
+      const reader = await openMdict(await fileHandle.getFile());
+      const key = await firstContentKey(reader);
+      const html = await reader.record(key);
+      structure = probeStructure(html);
+    } catch (error) {
+      probeError = error.message || "读取 MDX 失败";
+    }
+    probed.push({ ...pair, mdxHandle: fileHandle, mddHandle, supported: structure === "longman", probeError });
+  }
+
+  if (probed.every((entry) => !entry.supported)) {
+    resetDictionarySelection("识别到词典文件，但格式暂不支持。", "error");
+    renderDictionaryEntries(probed);
+    return;
+  }
+
+  dictionaryEntries = probed;
+  selectedDictionaryKeys = new Set(probed.filter((entry) => entry.supported).map((entry) => entry.key));
+  renderDictionaryEntries();
+  showDictionaryConfirm(probed.length === 1);
+}
+
+async function firstContentKey(reader) {
+  for (const key of reader.keys()) {
+    const html = await reader.record(key);
+    if (!String(html || "").startsWith("@@@LINK")) return key;
+  }
+  const keys = reader.keys();
+  if (keys.length === 0) return "";
+  return keys[0];
+}
+
+function renderDictionaryEntries(entries = dictionaryEntries) {
+  const box = $("dictionaryResults");
+  box.textContent = "";
+
+  for (const entry of entries) {
+    const item = document.createElement("div");
+    item.className = entry.supported ? "dictionary-item" : "dictionary-item unsupported";
+
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = entry.key;
+    checkbox.checked = selectedDictionaryKeys.has(entry.key);
+    checkbox.disabled = !entry.supported;
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) selectedDictionaryKeys.add(entry.key);
+      else selectedDictionaryKeys.delete(entry.key);
+    });
+
+    const name = document.createElement("span");
+    name.className = "dictionary-name";
+    name.textContent = entry.name;
+    const status = document.createElement("span");
+    status.className = "hint";
+    status.textContent = entry.supported ? "" : "格式暂不支持";
+    label.append(checkbox, name, status);
+
+    const detail = document.createElement("div");
+    detail.className = "hint";
+    detail.textContent = [
+      `MDX：${entry.mdx.name}（${formatSize(entry.mdx.size)}）`,
+      entry.mdd ? `MDD：${entry.mdd.name}（${formatSize(entry.mdd.size)}）` : "MDD：无",
+      entry.audio ? "音频：有" : "音频：无",
+      entry.probeError ? `探测失败：${entry.probeError}` : ""
+    ].filter(Boolean).join(" · ");
+
+    item.append(label, detail);
+    box.appendChild(item);
+  }
+}
+
+function showDictionaryConfirm(immediate) {
+  const selected = dictionaryEntries.filter((entry) => entry.supported && selectedDictionaryKeys.has(entry.key));
+  if (selected.length === 0) {
+    resetDictionarySelection("请至少选择一本支持格式的词典", "error");
+    return;
+  }
+  $("dictionaryConfirm").hidden = false;
+  $("confirmDictionary").textContent = immediate
+    ? `确认导入：${selected[0].name}`
+    : `导入（已选 ${selected.length} 本）`;
+  $("confirmDictionary").disabled = false;
+}
+
+function resetDictionarySelection(message, kind = "") {
+  dictionaryEntries = [];
+  selectedDictionaryKeys = new Set();
+  $("dictionaryResults").textContent = "";
+  $("dictionaryConfirm").hidden = true;
+  $("confirmDictionary").disabled = false;
+  $("dictionaryHint").textContent = message;
+  $("dictionaryHint").className = `hint ${kind}`.trim();
+}
+
+function cancelDictionaryConfirm() {
+  resetDictionarySelection("已取消，未写入任何存储", "ok");
+}
+
+async function confirmDictionary() {
+  if (importController) return;
+  const selected = dictionaryEntries.filter((entry) => entry.supported && selectedDictionaryKeys.has(entry.key));
+  if (selected.length === 0) return;
+
+  $("dictionaryConfirm").hidden = true;
+  $("confirmDictionary").disabled = true;
+  $("cancelDictionary").disabled = true;
+  $("dictionaryProgress").hidden = false;
+  $("dictionaryProgressBar").style.width = "0%";
+  $("dictionaryStage").textContent = "准备导入…";
+  $("dictionaryHint").textContent = "";
+  importController = new AbortController();
+
+  try {
+    for (const entry of selected) {
+      await importDictionary(
+        {
+          id: crypto.randomUUID(),
+          name: entry.name,
+          mdxHandle: entry.mdxHandle,
+          mddHandle: entry.mddHandle,
+          dirHandle: pickedDirectory,
+          mdxSize: entry.mdx.size,
+          mddSize: entry.mdd?.size || 0,
+          pathNote: $("dictionaryPath").value.trim() || entry.key
+        },
+        {
+          onProgress: renderDictionaryProgress,
+          signal: importController.signal
+        }
+      );
+    }
+    await renderStoredDictionaries();
+    $("dictionaryHint").textContent = "导入完成";
+    $("dictionaryHint").className = "hint ok";
+  } catch (error) {
+    const canceled = error.name === "AbortError";
+    $("dictionaryHint").textContent = canceled ? "导入已取消" : error.message || "导入失败";
+    $("dictionaryHint").className = `hint ${canceled ? "" : "error"}`.trim();
+    await renderStoredDictionaries();
+  } finally {
+    importController = null;
+    $("dictionaryProgress").hidden = true;
+    $("confirmDictionary").disabled = false;
+    $("cancelDictionary").disabled = false;
+    dictionaryEntries = [];
+    selectedDictionaryKeys = new Set();
+    $("dictionaryResults").textContent = "";
+  }
+}
+
+async function cancelDictionaryImport() {
+  if (importController) {
+    importController.abort();
+    $("dictionaryStage").textContent = "正在取消…";
+  }
+}
+
+function renderDictionaryProgress(progress) {
+  const percent = Math.max(0, Math.min(100, Math.round(progress.percent || 0)));
+  $("dictionaryProgressBar").style.width = `${percent}%`;
+  $("dictionaryPercent").textContent = `${percent}%`;
+  $("dictionaryStage").textContent = STAGES.includes(progress.stage) ? progress.stage : progress.stage || "";
+}
+
+async function renderStoredDictionaries() {
+  const box = $("storedDictionaries");
+  box.textContent = "";
+  const dictionaries = await dictionaryStore.list();
+  settings.activeDictionaryId = await dictionaryStore.activeId();
+  const sorted = sortDictionaries(dictionaries, settings.activeDictionaryId);
+
+  if (dictionaries.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = "尚未导入本地词典。";
+    box.appendChild(empty);
+    return;
+  }
+
+  for (const dictionary of sorted) {
+    const view = describeDictionary(dictionary);
+    const item = document.createElement("div");
+    item.className = `dictionary-item stored ${dictionary.id === settings.activeDictionaryId ? "active" : ""}`.trim();
+
+    const head = document.createElement("label");
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "activeDictionary";
+    radio.checked = dictionary.id === settings.activeDictionaryId;
+    radio.disabled = !canActivate(dictionary);
+    radio.addEventListener("change", async () => {
+      await dictionaryStore.setActive(dictionary.id);
+      settings.activeDictionaryId = dictionary.id;
+      renderStoredDictionaries();
+    });
+
+    const name = document.createElement("span");
+    name.className = "dictionary-name";
+    name.textContent = dictionary.name;
+    head.append(radio, name);
+
+    const files = document.createElement("div");
+    files.className = "dictionary-files hint";
+    files.textContent = [
+      view.files,
+      view.summary,
+      view.audio,
+      new Date(dictionary.importedAt).toLocaleString()
+    ].join(" · ");
+
+    const status = document.createElement("div");
+    status.className = `dictionary-status ${view.status === "ok" ? "" : "warning"}`.trim();
+    status.textContent = view.statusText;
+
+    const note = document.createElement("label");
+    note.className = "dictionary-note";
+    const noteText = document.createElement("span");
+    noteText.textContent = "来源备注（仅显示，不用于读取）";
+    const noteInput = document.createElement("input");
+    noteInput.value = dictionary.pathNote || "";
+    noteInput.placeholder = "填目录名或完整路径";
+    noteInput.spellcheck = false;
+    const noteAction = document.createElement("button");
+    noteAction.type = "button";
+    noteAction.className = "secondary";
+    noteAction.textContent = "保存备注";
+    noteAction.addEventListener("click", async () => {
+      await dictionaryStore.update(dictionary.id, { pathNote: noteInput.value.trim() });
+      await renderStoredDictionaries();
+    });
+    note.append(noteText, noteInput, noteAction);
+
+    const detail = document.createElement("div");
+    detail.className = "hint";
+    detail.textContent = `导入时间：${new Date(dictionary.importedAt).toLocaleString()}`;
+
+    const actions = document.createElement("div");
+    actions.className = "dictionary-row-actions";
+    const setActiveButton = document.createElement("button");
+    setActiveButton.type = "button";
+    setActiveButton.className = "secondary";
+    setActiveButton.textContent = dictionary.id === settings.activeDictionaryId ? "当前词典" : "设为当前";
+    setActiveButton.disabled = !canActivate(dictionary) || dictionary.id === settings.activeDictionaryId;
+    setActiveButton.addEventListener("click", () => activateDictionary(dictionary.id));
+
+    const reauthorize = document.createElement("button");
+    reauthorize.type = "button";
+    reauthorize.className = "secondary";
+    reauthorize.textContent = "重新授权";
+    reauthorize.addEventListener("click", () => reauthorizeDictionary(dictionary));
+
+    const rescan = document.createElement("button");
+    rescan.type = "button";
+    rescan.className = "secondary";
+    rescan.textContent = "重新扫描";
+    rescan.addEventListener("click", () => rescanDictionary(dictionary.id));
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "secondary";
+    remove.textContent = "移除";
+    remove.addEventListener("click", () => removeDictionary(dictionary.id));
+
+    actions.append(setActiveButton, reauthorize, rescan, remove);
+
+    item.append(head, status, files, note, actions, detail);
+    box.appendChild(item);
+  }
+}
+
+async function activateDictionary(id) {
+  try {
+    await dictionaryStore.setActive(id);
+    settings.activeDictionaryId = id;
+    await renderStoredDictionaries();
+  } catch (error) {
+    setDictionaryHint(error.message || "切换词典失败", "error");
+  }
+}
+
+async function removeDictionary(id) {
+  try {
+    await dictionaryStore.remove(id);
+    settings.activeDictionaryId = await dictionaryStore.activeId();
+    await renderStoredDictionaries();
+  } catch (error) {
+    setDictionaryHint(error.message || "移除词典失败", "error");
+  }
+}
+
+async function reauthorizeDictionary(dictionary) {
+  try {
+    const handles = [dictionary.mdxHandle, dictionary.mddHandle].filter(Boolean);
+    if (handles.length === 0) throw new Error("缺少文件句柄，请重新选择词典目录");
+    for (const handle of handles) {
+      const permission = await handle.requestPermission({ mode: "read" });
+      if (permission !== "granted") throw new Error("未授予文件读取权限");
+    }
+    await dictionaryStore.update(dictionary.id, { status: "ok", verifiedAt: Date.now() });
+    await renderStoredDictionaries();
+    setDictionaryHint("已重新授权", "ok");
+  } catch (error) {
+    setDictionaryHint(error.message || "重新授权失败", "error");
+  }
+}
+
+async function rescanCurrentDictionary() {
+  const id = settings.activeDictionaryId || (await dictionaryStore.activeId());
+  if (!id) {
+    setDictionaryHint("没有当前词典，请先导入", "error");
+    return;
+  }
+  await rescanDictionary(id);
+}
+
+async function rescanDictionary(id) {
+  if (importController) return;
+  const dictionary = await dictionaryStore.get(id).catch(() => null);
+  const directory = dictionary?.dirHandle;
+  const permitted =
+    directory &&
+    typeof directory.queryPermission === "function" &&
+    (await directory.queryPermission({ mode: "read" })) === "granted";
+
+  if (!directory || !permitted) {
+    setDictionaryHint("请重新选择词典目录", "error");
+    await pickDictionaryDirectory();
+    return;
+  }
+
+  setDictionaryHint("正在重新扫描…");
+  const files = [];
+  try {
+    for await (const handle of directory.values()) {
+      if (handle.kind === "file") files.push(await handle.getFile());
+    }
+  } catch (error) {
+    setDictionaryHint(error.message || "读取目录失败", "error");
+    return;
+  }
+
+  const mdxName = String(dictionary.mdxName || "").toLowerCase();
+  const mddName = String(dictionary.mddName || "").toLowerCase();
+  const pair = pairDictionaryFiles(files).find(
+    (entry) =>
+      entry.mdx.name.toLowerCase() === mdxName &&
+      (!mddName || entry.mdd?.name.toLowerCase() === mddName)
+  );
+
+  if (!pair) {
+    setDictionaryHint("目录里没有同名 MDX/MDD 文件", "error");
+    return;
+  }
+
+  const [probed] = await probeDictionaryPair(directory, [pair]);
+  if (!probed?.supported) {
+    setDictionaryHint(probed?.probeError || "词典格式暂不支持，无法重新扫描", "error");
+    return;
+  }
+
+  try {
+    $("dictionaryProgress").hidden = false;
+    $("dictionaryProgressBar").style.width = "0%";
+    $("dictionaryStage").textContent = "准备导入…";
+    importController = new AbortController();
+    await importDictionary(
+      {
+        id,
+        name: dictionary.name,
+        mdxHandle: probed.mdxHandle,
+        mddHandle: probed.mddHandle,
+        dirHandle: directory,
+        mdxSize: probed.mdx.size,
+        mddSize: probed.mdd?.size || 0,
+        pathNote: dictionary.pathNote || ""
+      },
+      { onProgress: renderDictionaryProgress, signal: importController.signal, preserveExisting: true }
+    );
+    await renderStoredDictionaries();
+    setDictionaryHint("重新扫描完成", "ok");
+  } catch (error) {
+    const canceled = error.name === "AbortError";
+    setDictionaryHint(canceled ? "重新扫描已取消" : error.message || "重新扫描失败", canceled ? "" : "error");
+  } finally {
+    importController = null;
+    $("dictionaryProgress").hidden = true;
+  }
+}
+
+async function probeDictionaryPair(directory, pairs) {
+  const result = [];
+  for (const entry of pairs) {
+    let structure = "unsupported";
+    let probeError = "";
+    let mdxHandle = null;
+    let mddHandle = null;
+    try {
+      mdxHandle = await directory.getFileHandle(entry.mdx.name);
+      mddHandle = entry.mdd ? await directory.getFileHandle(entry.mdd.name) : null;
+      const reader = await openMdict(await mdxHandle.getFile());
+      const key = await firstContentKey(reader);
+      const html = await reader.record(key);
+      structure = probeStructure(html);
+    } catch (error) {
+      probeError = error.message || "读取 MDX 失败";
+    }
+    result.push({ ...entry, mdxHandle, mddHandle, supported: structure === "longman", probeError });
+  }
+  return result;
+}
+
+function setDictionaryHint(text, kind = "") {
+  $("dictionaryHint").textContent = text;
+  $("dictionaryHint").className = `hint ${kind}`.trim();
+}
+
+async function saveAiFallback(event) {
+  settings.aiFallback = event.target.checked;
+  const stored = await chrome.storage.local.get("settings");
+  settings = normalizeSettings({ ...stored.settings, ...settings, aiFallback: settings.aiFallback });
+  await chrome.storage.local.set({ settings });
+  $("aiFallback").checked = settings.aiFallback;
 }
 
 function renderKeep(items) {
