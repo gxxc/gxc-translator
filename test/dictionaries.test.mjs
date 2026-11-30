@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatSize, pairDictionaryFiles, probeStructure } from "../src/lib/dictionaries.js";
+import { formatSize, pairDictionaryFiles } from "../src/lib/dictionaries.js";
 import { canActivate, describeDictionary, sortDictionaries } from "../src/lib/dictionary-view.js";
 
 test("pairs mdx and mdd files without case sensitivity", () => {
@@ -45,12 +45,6 @@ test("keeps the first file when names collide after lowering", () => {
   assert.equal(pairs.length, 1);
   assert.equal(pairs[0].mdx.size, 10);
   assert.equal(pairs[0].mdd.size, 30);
-});
-
-test("probes only the required Longman structure markers", () => {
-  assert.equal(probeStructure('<span class="Entry head"><span class="Sense"><span class="DEF">apple</span></span></span>'), "longman");
-  assert.equal(probeStructure('<div class="Entry"><div class="Sense">apple</div></div>'), "unsupported");
-  assert.equal(probeStructure("<div>unsupported</div>"), "unsupported");
 });
 
 test("formats byte sizes", () => {

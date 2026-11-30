@@ -8,7 +8,7 @@ const REAL_DIR = "D:\\欧路词典库\\1.朗文当代5双解版本带发音(推�
 const REAL_MDX = process.env.GXC_MDX || `${REAL_DIR}\\LDOCE5++ V 1-35.mdx`;
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}.html`, import.meta.url), "utf8");
 
-function deps({ dictionaryId = "one", fallback = true, readers = {}, cache = new Map(), ai } = {}) {
+function deps({ dictionaryId = "one", fallback = true, readers = {}, cache = new Map(), ai, format = "longman" } = {}) {
   const calls = { ai: 0 };
   return {
     deps: {
@@ -19,7 +19,10 @@ function deps({ dictionaryId = "one", fallback = true, readers = {}, cache = new
         targetLang: "简体中文",
         aiFallback: fallback
       }),
-      dictionary: { activeId: async () => dictionaryId },
+      dictionary: {
+        activeId: async () => dictionaryId,
+        get: async () => ({ format })
+      },
       openReader: async (id) => readers[id] || null,
       askAi: async (word) => {
         calls.ai += 1;
@@ -153,4 +156,32 @@ test("rejects sentence-like and CJK selections", async () => {
   assert.equal((await lookupWord("this is a fairly long sentence to translate", fake)).code, "notWord");
   const { deps: noDictionary } = deps({ dictionaryId: "" });
   assert.equal((await lookupWord("ice cream", noDictionary)).ok, true);
+});
+
+const CAMBRIDGE_HTML = [
+  '<b><font size="+1">apple</font></b><br>',
+  '<font size="+0"><font color="blue"><b>apple</b></font> <a href="sound://ukappen014.spx"><img src="snd_uk.png"></a> <a href="sound://apple.spx"><img src="snd_us.png"></a> /ˈæp.l̩/ <font color="green"><b>noun</b></font></font><br>',
+  '<span style="margin-left:20px;display:block;"><font style="color:darkred;font-size:70%;">►</font> <font color="green"><b>A1</b></font> a round fruit with firm, white flesh: </span>'
+].join("\n");
+
+test("parses entries using the dictionary format", async () => {
+  const { deps: injected } = deps({
+    format: "cambridge",
+    readers: { one: reader({ apple: { key: "apple", html: CAMBRIDGE_HTML } }) }
+  });
+  const result = await lookupWord("apple", injected);
+  assert.equal(result.ok, true);
+  assert.equal(result.entry.source, "cambridge");
+  assert.match(result.entry.homographs[0].posGroups[0].senses[0].defEn, /round fruit/);
+});
+
+test("falls back to raw html for generic dictionaries", async () => {
+  const { deps: injected } = deps({
+    format: "generic",
+    readers: { one: reader({ apple: { key: "apple", html: "<div><b>apple</b> 苹果</div>" } }) }
+  });
+  const result = await lookupWord("apple", injected);
+  assert.equal(result.ok, true);
+  assert.equal(result.entry.source, "dictionary");
+  assert.match(result.entry.html, /苹果/);
 });

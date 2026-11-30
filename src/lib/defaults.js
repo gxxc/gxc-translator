@@ -42,7 +42,6 @@ export function parseBulk(raw) {
 export const DEFAULT_SETTINGS = {
   endpoints: [],
   activeEndpointId: "",
-  temperature: 0.3,
   targetLang: "简体中文",
   displayMode: "bilingual",
   batchSize: 8,
@@ -98,27 +97,31 @@ const DEFAULT_ENDPOINT = {
   model: "gpt-4o-mini"
 };
 
-function normalizeEndpoint(raw) {
+function normalizeEndpoint(raw, fallbackTemperature = 0.3) {
+  const rawTemperature = raw?.temperature;
+  const temperature =
+    rawTemperature === undefined || rawTemperature === "" ? fallbackTemperature : Number(rawTemperature);
   return {
     id: String(raw?.id || crypto.randomUUID()),
     baseUrl: String(raw?.baseUrl || "").trim(),
     apiKey: String(raw?.apiKey || "").trim(),
-    model: String(raw?.model || "").trim()
+    model: String(raw?.model || "").trim(),
+    temperature: clamp(Number.isFinite(temperature) ? temperature : 0.3, 0, 2)
   };
 }
 
-export function normalizeEndpoints(raw) {
+export function normalizeEndpoints(raw, fallbackTemperature = 0.3) {
   const list = Array.isArray(raw) ? raw : [];
   const output = [];
 
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
-    const endpoint = normalizeEndpoint(item);
+    const endpoint = normalizeEndpoint(item, fallbackTemperature);
     if (!endpoint.baseUrl && !endpoint.model) continue;
     output.push(endpoint);
   }
 
-  if (output.length === 0) output.push(normalizeEndpoint(DEFAULT_ENDPOINT));
+  if (output.length === 0) output.push(normalizeEndpoint(DEFAULT_ENDPOINT, fallbackTemperature));
   return output;
 }
 
@@ -129,6 +132,7 @@ export function activeEndpoint(settings) {
 
 export function normalizeSettings(raw = {}) {
   const merged = { ...DEFAULT_SETTINGS, ...raw };
+  const legacyTemperature = Number.isFinite(Number(raw.temperature)) ? clamp(Number(raw.temperature), 0, 2) : 0.3;
 
   if (!Array.isArray(merged.personas) || merged.personas.length === 0) {
     merged.personas = DEFAULT_PERSONAS.map((persona) => ({ ...persona }));
@@ -158,7 +162,7 @@ export function normalizeSettings(raw = {}) {
     merged.activeEndpointId = "";
   }
 
-  merged.endpoints = normalizeEndpoints(merged.endpoints);
+  merged.endpoints = normalizeEndpoints(merged.endpoints, legacyTemperature);
   if (!merged.endpoints.some((item) => item.id === merged.activeEndpointId)) {
     merged.activeEndpointId = merged.endpoints[0].id;
   }
@@ -168,7 +172,7 @@ export function normalizeSettings(raw = {}) {
 
   merged.targetLang = String(merged.targetLang || DEFAULT_SETTINGS.targetLang).trim();
   merged.displayMode = merged.displayMode === "translation" ? "translation" : "bilingual";
-  merged.temperature = clamp(Number(merged.temperature) || 0, 0, 2);
+  delete merged.temperature;
   merged.batchSize = clamp(Math.round(Number(merged.batchSize) || 8), 1, 20);
   merged.concurrency = clamp(Math.round(Number(merged.concurrency) || 3), 1, 4);
   merged.pageEnabled = merged.pageEnabled !== false;

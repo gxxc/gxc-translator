@@ -19,6 +19,7 @@ export function createImporter({ store = createDictionaryStore(), scanner = scan
       mddSize: request.mddSize || 0,
       entryCount: 0,
       audio: Boolean(request.mddHandle),
+      format: request.format || "longman",
       importedAt: Date.now(),
       verifiedAt: Date.now(),
       status: "ok"

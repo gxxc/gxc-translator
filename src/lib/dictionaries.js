@@ -33,12 +33,6 @@ export function pairDictionaryFiles(files) {
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
-export function probeStructure(html) {
-  const source = String(html || "");
-  const hasMarker = (name) => new RegExp(`class="[^"]*\\b${name}\\b`).test(source);
-  return hasMarker("Entry") && hasMarker("Sense") && hasMarker("DEF") ? "longman" : "unsupported";
-}
-
 export function formatSize(bytes) {
   const units = ["B", "KB", "MB", "GB"];
   let value = Math.max(0, Number(bytes) || 0);

@@ -268,6 +268,7 @@ async function openDictionaryReader(id) {
   const index = await dictionaryStore.getIndex(id);
   if (!index?.info) return null;
   const reader = openMdictFromIndex(await handle.getFile(), index);
+  reader.format = dictionary.format || "longman";
   if (index.mddIndex && dictionary.mddHandle && (await dictionary.mddHandle.queryPermission({ mode: "read" })) === "granted") {
     reader.audio = openMdictFromIndex(await dictionary.mddHandle.getFile(), index.mddIndex);
   }
@@ -391,7 +392,7 @@ async function callChat(system, user, settings) {
       headers,
       body: JSON.stringify({
         model: endpoint.model,
-        temperature: settings.temperature,
+        temperature: endpoint.temperature,
         stream: false,
         messages: [
           { role: "system", content: system },

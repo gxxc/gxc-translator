@@ -8,30 +8,39 @@
   </head>
   <body>
     <main>
-      <header>
-        <h1>GXC Translator</h1>
-        <p>右键整页翻译 · 划词释义 · 划段对照 · 术语库 · 自定义模型与人设</p>
+      <header class="topbar">
+        <div class="topbar-row">
+          <div class="brand">
+            <h1>GXC Translator</h1>
+            <p>右键整页翻译 · 划词释义 · 划段对照 · 术语库 · 自定义模型与人设</p>
+          </div>
+          <div class="topbar-actions">
+            <span id="saveHint" class="hint"></span>
+            <button id="save" class="primary" type="button">保存设置</button>
+          </div>
+        </div>
+        <nav class="section-nav" aria-label="设置分区">
+          <a href="#sec-model">模型接口</a>
+          <a href="#sec-dictionary">本地词典</a>
+          <a href="#sec-persona">人设卡</a>
+          <a href="#sec-terms">术语库</a>
+          <a href="#sec-behavior">翻译行为</a>
+        </nav>
       </header>
 
-      <section class="card">
+      <section id="sec-model" class="card">
         <div class="card-head">
           <h2>模型接口</h2>
           <button id="addEndpoint" class="secondary" type="button">新增接口</button>
         </div>
         <div id="endpoints"></div>
         <p id="endpointHint" class="hint"></p>
-        <div class="row">
-          <label class="narrow">
-            <span>温度</span>
-            <input id="temperature" type="number" min="0" max="2" step="0.1" />
-          </label>
-        </div>
         <p class="hint">
           兼容 OpenAI Chat Completions 接口，可填 DeepSeek、Kimi、Ollama 等服务地址。网页翻译与划词都用选中的默认接口。
         </p>
       </section>
 
-      <section class="card">
+      <section id="sec-dictionary" class="card">
         <div class="card-head">
           <h2>本地词典</h2>
           <div class="dictionary-toolbar">
@@ -70,7 +79,7 @@
         <p id="dictionaryHint" class="hint"></p>
       </section>
 
-      <section class="card">
+      <section id="sec-persona" class="card">
         <div class="card-head">
           <h2>翻译人设卡</h2>
           <button id="addPersona" class="secondary" type="button">新增人设</button>
@@ -78,7 +87,7 @@
         <div id="personas"></div>
       </section>
 
-      <section class="card">
+      <section id="sec-terms" class="card">
         <div class="card-head">
           <h2>术语库</h2>
           <span id="termCount" class="hint"></span>
@@ -109,7 +118,7 @@
         </details>
       </section>
 
-      <section class="card">
+      <section id="sec-behavior" class="card">
         <h2>翻译行为</h2>
         <div class="row">
           <label>
@@ -147,10 +156,6 @@
         </details>
       </section>
 
-      <footer>
-        <button id="save" class="primary" type="button">保存设置</button>
-        <span id="saveHint" class="hint"></span>
-      </footer>
     </main>
     <script type="module" src="options.js"></script>
   </body>

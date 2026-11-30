@@ -318,6 +318,11 @@
         }
         .example button { margin-left: 5px; vertical-align: baseline; }
         .senses button.expand { margin-top: 4px; }
+        .entry-html {
+          margin-top: 6px; max-height: 320px; overflow: auto;
+          font-size: 13px; line-height: 1.55; word-break: break-word;
+        }
+        .entry-html img { display: none; }
         .loading { color: #9ca3af; padding: 8px 0; }
         .error { color: #dc2626; font-size: 13px; padding: 8px 0; }
         button {
@@ -359,7 +364,11 @@
     cardRect = payload.rect;
     position(cardRect);
     lookup(id, payload.text, (entry) => {
-      copyText = entry.source === "longman" ? formatLongman(entry) : formatEntry(entry);
+      copyText = entry.html
+        ? entryTextFromHtml(entry.html)
+        : entry.homographs
+          ? formatLongman(entry)
+          : formatEntry(entry);
     });
   }
 
@@ -384,6 +393,38 @@
       });
     });
     return [entry.word, ...lines].join("\n");
+  }
+
+  const BLOCKED_TAGS = new Set([
+    "SCRIPT", "STYLE", "LINK", "META", "IFRAME", "OBJECT", "EMBED", "FORM",
+    "INPUT", "BUTTON", "TEXTAREA", "SELECT", "VIDEO", "AUDIO", "SOURCE", "IMG"
+  ]);
+
+  function sanitizeEntryHtml(html) {
+    const doc = new DOMParser().parseFromString(`<div>${String(html || "")}</div>`, "text/html");
+    const root = doc.body.firstElementChild;
+    if (!root) return "";
+    for (const element of [...root.querySelectorAll("*")]) {
+      if (BLOCKED_TAGS.has(element.tagName)) {
+        element.remove();
+        continue;
+      }
+      for (const attribute of [...element.attributes]) {
+        const name = attribute.name.toLowerCase();
+        if (name.startsWith("on") || name === "href") element.removeAttribute(attribute.name);
+        else if (name === "src" && !/^data:image\//i.test(attribute.value)) element.removeAttribute(attribute.name);
+      }
+    }
+    return root.innerHTML;
+  }
+
+  function entryTextFromHtml(html) {
+    const doc = new DOMParser().parseFromString(`<div>${String(html || "")}</div>`, "text/html");
+    return String(doc.body.textContent || "")
+      .replace(/[ \t]+/g, " ")
+      .replace(/\s*\n\s*/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
   }
 
   function position(rect) {
@@ -480,13 +521,26 @@
     const body = shadow.querySelector(".body");
     shadow.querySelector(".term").textContent = entry.word || text;
     shadow.querySelector(".phonetic").textContent = entry.phonetic || "";
-    if (entry.source !== "longman") {
-      const head = shadow.querySelector(".head");
+    const head = shadow.querySelector(".head");
+
+    if (entry.source === "ai") {
       const source = document.createElement("span");
       source.className = "badge ai";
       source.textContent = "AI";
       head.insertBefore(source, head.querySelector(".actions"));
       body.append(renderSenses(entry));
+      return;
+    }
+
+    if (entry.html) {
+      const source = document.createElement("span");
+      source.className = "badge";
+      source.textContent = "词典";
+      head.insertBefore(source, head.querySelector(".actions"));
+      const root = document.createElement("div");
+      root.className = "entry-html";
+      root.innerHTML = sanitizeEntryHtml(entry.html);
+      body.append(root);
       return;
     }
 
@@ -499,15 +553,14 @@
       meta.append(redirect);
     }
 
-    const head = shadow.querySelector(".head");
     const source = document.createElement("span");
     source.className = "badge";
-    source.textContent = "朗文";
+    source.textContent = entry.source === "cambridge" ? "剑桥" : "朗文";
     const audioActions = document.createElement("span");
     audioActions.className = "actions audio-actions";
     ["us", "uk"].forEach((voice) => {
       const key = entry.audio?.[voice];
-      if (!key) return;
+      if (!key || !/\.mp3$/i.test(key)) return;
       const button = document.createElement("button");
       button.textContent = voice === "us" ? "美音" : "英音";
       button.addEventListener("click", () => playAudio(key));

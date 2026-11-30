@@ -1,9 +1,10 @@
 import { normalizeSettings, DICTIONARY_LIMIT, parseBulk } from "../lib/defaults.js";
-import { formatSize, pairDictionaryFiles, probeStructure } from "../lib/dictionaries.js";
+import { formatSize, pairDictionaryFiles } from "../lib/dictionaries.js";
 import { openMdict } from "../lib/mdict.js";
 import { createDictionaryStore } from "../lib/dictionary-store.js";
 import { createImporter, STAGES } from "../lib/dictionary-import.js";
 import { canActivate, describeDictionary, sortDictionaries } from "../lib/dictionary-view.js";
+import { detectDictionaryFormat } from "../lib/dictionary-format.js";
 
 const $ = (id) => document.getElementById(id);
 let settings = normalizeSettings();
@@ -16,11 +17,15 @@ let importDictionary = null;
 let importController = null;
 let selectedDictionaryKeys = new Set();
 let pickedDirectory = null;
+let openEndpointId = null;
+let openDictionaryId = null;
+let openPersonaId = null;
 
 init();
 
 async function init() {
   bindControls();
+  bindSectionNav();
   const stored = await chrome.storage.local.get("settings");
   settings = normalizeSettings(stored.settings);
   dictionaryStore = createDictionaryStore();
@@ -51,8 +56,36 @@ function bindControls() {
   $("save").addEventListener("click", save);
 }
 
+function bindSectionNav() {
+  const links = [...(document.querySelectorAll?.(".section-nav a") ?? [])];
+  if (!links.length) return;
+
+  const sections = links
+    .map((link) => ({ link, node: document.getElementById(link.hash.slice(1)) }))
+    .filter((item) => item.node);
+  if (!sections.length) return;
+
+  const setActive = (active) => {
+    for (const { link } of sections) link.classList.toggle("active", link === active);
+  };
+
+  const sync = () => {
+    let current = sections[0].link;
+    for (const { link, node } of sections) {
+      if (node.getBoundingClientRect().top <= 120) current = link;
+    }
+    const bottom =
+      window.scrollY > 0 &&
+      window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+    if (bottom) current = sections[sections.length - 1].link;
+    setActive(current);
+  };
+
+  window.addEventListener("scroll", sync, { passive: true });
+  sync();
+}
+
 function fill() {
-  $("temperature").value = settings.temperature;
   $("targetLang").value = settings.targetLang;
   $("displayMode").value = settings.displayMode;
   $("pageEnabled").checked = settings.pageEnabled;
@@ -70,11 +103,13 @@ function renderEndpoints() {
   container.textContent = "";
 
   settings.endpoints.forEach((endpoint, index) => {
+    const open = endpoint.id === openEndpointId;
     const card = document.createElement("div");
-    card.className = "persona";
+    card.className = open ? "persona endpoint open" : "persona endpoint";
+    card.dataset.id = endpoint.id;
 
     const head = document.createElement("div");
-    head.className = "persona-head";
+    head.className = "persona-head endpoint-head";
 
     const radio = document.createElement("input");
     radio.type = "radio";
@@ -90,6 +125,11 @@ function renderEndpoints() {
     title.className = "endpoint-title";
     title.textContent = endpoint.model || `接口 ${index + 1}`;
 
+    const badge = document.createElement("span");
+    badge.className = "endpoint-badge";
+    badge.textContent = "默认";
+    badge.hidden = endpoint.id !== settings.activeEndpointId;
+
     const testButton = document.createElement("button");
     testButton.type = "button";
     testButton.className = "secondary";
@@ -98,13 +138,38 @@ function renderEndpoints() {
     const testResult = document.createElement("span");
     testResult.className = "hint";
 
+    const toggle = document.createElement("span");
+    toggle.className = "endpoint-toggle";
+    toggle.textContent = open ? "▾" : "▸";
+
+    head.append(radio, title, badge, testResult, testButton, toggle);
+    head.addEventListener("click", (event) => {
+      if (event.target.closest("input, button")) return;
+      openEndpointId = open ? null : endpoint.id;
+      renderEndpoints();
+    });
+    testButton.addEventListener("click", () => testEndpoint(endpoint, testButton, testResult));
+
+    card.append(head);
+
+    if (!open) {
+      container.appendChild(card);
+      return;
+    }
+
+    const detail = document.createElement("div");
+    detail.className = "endpoint-detail";
+
+    const actions = document.createElement("div");
+    actions.className = "endpoint-actions";
+
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "remove";
     remove.textContent = "删除";
     remove.addEventListener("click", () => dropEndpoint(endpoint));
 
-    head.append(radio, title, testButton, testResult, remove);
+    actions.append(remove);
 
     const addressRow = document.createElement("div");
     addressRow.className = "row";
@@ -116,6 +181,7 @@ function renderEndpoints() {
     urlInput.value = endpoint.baseUrl;
     urlInput.placeholder = "https://api.openai.com/v1";
     urlInput.spellcheck = false;
+    urlInput.dataset.field = "baseUrl";
     urlInput.addEventListener("input", () => {
       endpoint.baseUrl = urlInput.value;
     });
@@ -134,7 +200,23 @@ function renderEndpoints() {
     });
     modelLabel.append(modelText, modelInput);
 
-    addressRow.append(urlLabel, modelLabel);
+    const tempLabel = document.createElement("label");
+    tempLabel.className = "narrow";
+    const tempText = document.createElement("span");
+    tempText.textContent = "温度";
+    const tempInput = document.createElement("input");
+    tempInput.type = "number";
+    tempInput.min = "0";
+    tempInput.max = "2";
+    tempInput.step = "0.1";
+    tempInput.value = endpoint.temperature;
+    tempInput.dataset.field = "temperature";
+    tempInput.addEventListener("input", () => {
+      endpoint.temperature = Number(tempInput.value) || 0;
+    });
+    tempLabel.append(tempText, tempInput);
+
+    addressRow.append(urlLabel, modelLabel, tempLabel);
 
     const keyLabel = document.createElement("label");
     const keyText = document.createElement("span");
@@ -149,21 +231,25 @@ function renderEndpoints() {
     });
     keyLabel.append(keyText, keyInput);
 
-    testButton.addEventListener("click", () => testEndpoint(endpoint, testButton, testResult));
-
-    card.append(head, addressRow, keyLabel);
+    detail.append(actions, addressRow, keyLabel);
+    card.append(detail);
     container.appendChild(card);
   });
 }
 
 function addEndpoint() {
-  settings.endpoints.push({
+  const endpoint = {
     id: crypto.randomUUID(),
     baseUrl: "",
     apiKey: "",
-    model: ""
-  });
+    model: "",
+    temperature: 0.3
+  };
+  settings.endpoints.push(endpoint);
+  openEndpointId = endpoint.id;
   renderEndpoints();
+  const card = $("endpoints").querySelector(`.endpoint[data-id="${endpoint.id}"]`);
+  card?.querySelector('input[data-field="baseUrl"]')?.focus();
 }
 
 function dropEndpoint(endpoint) {
@@ -171,6 +257,7 @@ function dropEndpoint(endpoint) {
     endpointFlash("正在使用的接口不能删除，请先切换默认接口", "error");
     return;
   }
+  openEndpointId = null;
   settings.endpoints = settings.endpoints.filter((item) => item.id !== endpoint.id);
   renderEndpoints();
   endpointFlash("已删除接口", "ok");
@@ -196,11 +283,13 @@ function renderPersonas() {
   container.textContent = "";
 
   settings.personas.forEach((persona) => {
+    const open = persona.id === openPersonaId;
     const card = document.createElement("div");
-    card.className = "persona";
+    card.className = ["persona persona-item", open ? "open" : ""].filter(Boolean).join(" ");
+    card.dataset.id = persona.id;
 
     const head = document.createElement("div");
-    head.className = "persona-head";
+    head.className = "persona-head persona-item-head";
 
     const radio = document.createElement("input");
     radio.type = "radio";
@@ -209,15 +298,41 @@ function renderPersonas() {
     radio.title = "设为默认人设";
     radio.addEventListener("change", () => {
       settings.activePersonaId = persona.id;
+      renderPersonas();
     });
 
-    const name = document.createElement("input");
-    name.className = "persona-name";
-    name.value = persona.name;
-    name.placeholder = "人设名称";
-    name.addEventListener("input", () => {
-      persona.name = name.value;
+    const title = document.createElement("span");
+    title.className = "persona-title";
+    title.textContent = persona.name || "未命名人设";
+
+    const badge = document.createElement("span");
+    badge.className = "persona-badge";
+    badge.textContent = "默认";
+    badge.hidden = persona.id !== settings.activePersonaId;
+
+    const toggle = document.createElement("span");
+    toggle.className = "persona-toggle";
+    toggle.textContent = open ? "▾" : "▸";
+
+    head.append(radio, title, badge, toggle);
+    head.addEventListener("click", (event) => {
+      if (event.target.closest("input, button")) return;
+      openPersonaId = open ? null : persona.id;
+      renderPersonas();
     });
+
+    card.append(head);
+
+    if (!open) {
+      container.appendChild(card);
+      return;
+    }
+
+    const detail = document.createElement("div");
+    detail.className = "persona-detail";
+
+    const actions = document.createElement("div");
+    actions.className = "persona-actions";
 
     const remove = document.createElement("button");
     remove.type = "button";
@@ -230,8 +345,23 @@ function renderPersonas() {
       if (settings.activePersonaId === persona.id) {
         settings.activePersonaId = settings.personas[0].id;
       }
+      openPersonaId = null;
       renderPersonas();
     });
+    actions.append(remove);
+
+    const nameLabel = document.createElement("label");
+    const nameText = document.createElement("span");
+    nameText.textContent = "人设名称";
+    const nameInput = document.createElement("input");
+    nameInput.value = persona.name;
+    nameInput.placeholder = "人设名称";
+    nameInput.dataset.field = "name";
+    nameInput.addEventListener("input", () => {
+      persona.name = nameInput.value;
+      title.textContent = nameInput.value || "未命名人设";
+    });
+    nameLabel.append(nameText, nameInput);
 
     const prompt = document.createElement("textarea");
     prompt.rows = 4;
@@ -241,19 +371,23 @@ function renderPersonas() {
       persona.prompt = prompt.value;
     });
 
-    head.append(radio, name, remove);
-    card.append(head, prompt);
+    detail.append(actions, nameLabel, prompt);
+    card.append(detail);
     container.appendChild(card);
   });
 }
 
 function addPersona() {
-  settings.personas.push({
+  const persona = {
     id: crypto.randomUUID(),
     name: "新人设",
     prompt: ""
-  });
+  };
+  settings.personas.push(persona);
+  openPersonaId = persona.id;
   renderPersonas();
+  const card = $("personas").querySelector(`.persona-item[data-id="${persona.id}"]`);
+  card?.querySelector('input[data-field="name"]')?.focus();
 }
 
 function renderTerms() {
@@ -306,21 +440,7 @@ async function pickDictionaryDirectory() {
 
   const probed = [];
   for (const pair of pairs) {
-    let structure = "unsupported";
-    let probeError = "";
-    let fileHandle = null;
-    let mddHandle = null;
-    try {
-      fileHandle = await directory.getFileHandle(pair.mdx.name);
-      mddHandle = pair.mdd ? await directory.getFileHandle(pair.mdd.name) : null;
-      const reader = await openMdict(await fileHandle.getFile());
-      const key = await firstContentKey(reader);
-      const html = await reader.record(key);
-      structure = probeStructure(html);
-    } catch (error) {
-      probeError = error.message || "读取 MDX 失败";
-    }
-    probed.push({ ...pair, mdxHandle: fileHandle, mddHandle, supported: structure === "longman", probeError });
+    probed.push(await probeDictionaryPair(directory, pair));
   }
 
   if (probed.every((entry) => !entry.supported)) {
@@ -335,20 +455,10 @@ async function pickDictionaryDirectory() {
   showDictionaryConfirm(probed.length === 1);
 }
 
-async function firstContentKey(reader) {
-  for (const key of reader.keys()) {
-    const html = await reader.record(key);
-    if (!String(html || "").startsWith("@@@LINK")) return key;
-  }
-  const keys = reader.keys();
-  if (keys.length === 0) return "";
-  return keys[0];
-}
-
 function describeProbeFailure(entries) {
   const errors = [...new Set(entries.map((entry) => entry.probeError).filter(Boolean))];
   if (errors.length > 0) return `读取词典失败：${errors.join("；")}`;
-  return "识别到词典文件，但格式暂不支持。";
+  return "无法读取词典文件，请换一个目录或文件重试。";
 }
 
 function renderDictionaryEntries(entries = dictionaryEntries) {
@@ -376,7 +486,11 @@ function renderDictionaryEntries(entries = dictionaryEntries) {
 
     const status = document.createElement("span");
     status.className = "hint";
-    status.textContent = entry.supported ? "可导入" : entry.probeError ? "读取失败" : "格式暂不支持";
+    status.textContent = entry.supported
+      ? entry.format === "generic"
+        ? "可导入（通用渲染）"
+        : "可导入"
+      : "读取失败";
 
     label.append(checkbox, name, status);
 
@@ -437,21 +551,24 @@ async function confirmDictionary() {
 
   try {
     const existing = await dictionaryStore.list().catch(() => []);
+    let lastImportedId = "";
     for (const entry of selected) {
       const same = existing.find(
         (item) =>
           String(item.mdxName || "").toLowerCase() === entry.mdx.name.toLowerCase() &&
           Number(item.mdxSize) === entry.mdx.size
       );
+      const id = same?.id || crypto.randomUUID();
       await importDictionary(
         {
-          id: same?.id || crypto.randomUUID(),
+          id,
           name: entry.name,
           mdxHandle: entry.mdxHandle,
           mddHandle: entry.mddHandle,
           dirHandle: pickedDirectory,
           mdxSize: entry.mdx.size,
           mddSize: entry.mdd?.size || 0,
+          format: entry.format,
           pathNote: $("dictionaryPath").value.trim() || entry.key
         },
         {
@@ -459,7 +576,9 @@ async function confirmDictionary() {
           signal: importController.signal
         }
       );
+      lastImportedId = id;
     }
+    openDictionaryId = lastImportedId;
     await renderStoredDictionaries();
     $("dictionaryHint").textContent = "导入完成";
     $("dictionaryHint").className = "hint ok";
@@ -510,10 +629,19 @@ async function renderStoredDictionaries() {
 
   for (const dictionary of sorted) {
     const view = describeDictionary(dictionary);
+    const open = dictionary.id === openDictionaryId;
     const item = document.createElement("div");
-    item.className = `dictionary-item stored ${dictionary.id === settings.activeDictionaryId ? "active" : ""}`.trim();
+    item.className = [
+      "dictionary-item stored",
+      dictionary.id === settings.activeDictionaryId ? "active" : "",
+      open ? "open" : ""
+    ]
+      .filter(Boolean)
+      .join(" ");
+    item.dataset.id = dictionary.id;
 
-    const head = document.createElement("label");
+    const head = document.createElement("div");
+    head.className = "dictionary-head";
     const radio = document.createElement("input");
     radio.type = "radio";
     radio.name = "activeDictionary";
@@ -528,7 +656,32 @@ async function renderStoredDictionaries() {
     const name = document.createElement("span");
     name.className = "dictionary-name";
     name.textContent = dictionary.name;
-    head.append(radio, name);
+
+    const badge = document.createElement("span");
+    badge.className = "dictionary-badge";
+    badge.textContent = "当前";
+    badge.hidden = dictionary.id !== settings.activeDictionaryId;
+
+    const toggle = document.createElement("span");
+    toggle.className = "dictionary-toggle";
+    toggle.textContent = open ? "▾" : "▸";
+
+    head.append(radio, name, badge, toggle);
+    head.addEventListener("click", (event) => {
+      if (event.target.closest("input, button")) return;
+      openDictionaryId = open ? null : dictionary.id;
+      renderStoredDictionaries();
+    });
+
+    item.appendChild(head);
+
+    if (!open) {
+      box.appendChild(item);
+      continue;
+    }
+
+    const detail = document.createElement("div");
+    detail.className = "dictionary-detail";
 
     const files = document.createElement("div");
     files.className = "dictionary-files hint";
@@ -561,9 +714,9 @@ async function renderStoredDictionaries() {
     });
     note.append(noteText, noteInput, noteAction);
 
-    const detail = document.createElement("div");
-    detail.className = "hint";
-    detail.textContent = `导入时间：${new Date(dictionary.importedAt).toLocaleString()}`;
+    const imported = document.createElement("div");
+    imported.className = "hint";
+    imported.textContent = `导入时间：${new Date(dictionary.importedAt).toLocaleString()}`;
 
     const actions = document.createElement("div");
     actions.className = "dictionary-row-actions";
@@ -594,7 +747,8 @@ async function renderStoredDictionaries() {
 
     actions.append(setActiveButton, reauthorize, rescan, remove);
 
-    item.append(head, status, files, note, actions, detail);
+    detail.append(status, files, note, actions, imported);
+    item.appendChild(detail);
     box.appendChild(item);
   }
 }
@@ -612,6 +766,7 @@ async function activateDictionary(id) {
 async function removeDictionary(id) {
   try {
     await dictionaryStore.remove(id);
+    openDictionaryId = null;
     settings.activeDictionaryId = await dictionaryStore.activeId();
     await renderStoredDictionaries();
   } catch (error) {
@@ -683,9 +838,9 @@ async function rescanDictionary(id) {
     return;
   }
 
-  const [probed] = await probeDictionaryPair(directory, [pair]);
+  const probed = await probeDictionaryPair(directory, pair);
   if (!probed?.supported) {
-    setDictionaryHint(probed?.probeError || "词典格式暂不支持，无法重新扫描", "error");
+    setDictionaryHint(probed?.probeError || "读取词典失败，无法重新扫描", "error");
     return;
   }
 
@@ -703,6 +858,7 @@ async function rescanDictionary(id) {
         dirHandle: directory,
         mdxSize: probed.mdx.size,
         mddSize: probed.mdd?.size || 0,
+        format: probed.format,
         pathNote: dictionary.pathNote || ""
       },
       { onProgress: renderDictionaryProgress, signal: importController.signal, preserveExisting: true }
@@ -718,26 +874,19 @@ async function rescanDictionary(id) {
   }
 }
 
-async function probeDictionaryPair(directory, pairs) {
-  const result = [];
-  for (const entry of pairs) {
-    let structure = "unsupported";
-    let probeError = "";
-    let mdxHandle = null;
-    let mddHandle = null;
-    try {
-      mdxHandle = await directory.getFileHandle(entry.mdx.name);
-      mddHandle = entry.mdd ? await directory.getFileHandle(entry.mdd.name) : null;
-      const reader = await openMdict(await mdxHandle.getFile());
-      const key = await firstContentKey(reader);
-      const html = await reader.record(key);
-      structure = probeStructure(html);
-    } catch (error) {
-      probeError = error.message || "读取 MDX 失败";
-    }
-    result.push({ ...entry, mdxHandle, mddHandle, supported: structure === "longman", probeError });
+async function probeDictionaryPair(directory, entry) {
+  let format = "";
+  let probeError = "";
+  let mdxHandle = null;
+  let mddHandle = null;
+  try {
+    mdxHandle = await directory.getFileHandle(entry.mdx.name);
+    mddHandle = entry.mdd ? await directory.getFileHandle(entry.mdd.name) : null;
+    format = await detectDictionaryFormat(await openMdict(await mdxHandle.getFile()));
+  } catch (error) {
+    probeError = error.message || "读取 MDX 失败";
   }
-  return result;
+  return { ...entry, mdxHandle, mddHandle, format, supported: !probeError, probeError };
 }
 
 function setDictionaryHint(text, kind = "") {
@@ -911,7 +1060,6 @@ function importTerms() {
 function readForm() {
   return {
     ...settings,
-    temperature: Number($("temperature").value) || 0,
     targetLang: $("targetLang").value.trim() || "简体中文",
     displayMode: $("displayMode").value,
     pageEnabled: $("pageEnabled").checked,
