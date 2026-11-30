@@ -71,6 +71,43 @@ test("resolves a longman link and records redirectFrom", async () => {
   assert.ok(result.entry.homographs[0].posGroups[0].senses.length > 0);
 });
 
+test("tags a local hit with the dictionary it came from", async () => {
+  const { deps: injected } = deps({
+    dictionaryId: "one",
+    readers: { one: reader({ apple: { key: "apple", html: fixture("apple") } }) }
+  });
+  const result = await lookupWord("apple", injected);
+  assert.equal(result.ok, true);
+  assert.equal(result.entry.dictionaryId, "one");
+});
+
+test("keeps the dictionary id on a cache hit", async () => {
+  const cache = new Map();
+  let resolves = 0;
+  const base = reader({ apple: { key: "apple", html: fixture("apple") } });
+  const counting = { resolve: (key) => (resolves += 1, base.resolve(key)) };
+  const { deps: injected } = deps({ dictionaryId: "one", readers: { one: counting }, cache });
+
+  const first = await lookupWord("apple", injected);
+  const second = await lookupWord("apple", injected);
+  assert.equal(first.entry.dictionaryId, "one");
+  assert.equal(second.entry.dictionaryId, "one");
+  assert.equal(resolves, 1);
+  assert.equal(cache.size, 1);
+});
+
+test("does not tag an ai result with a dictionary id", async () => {
+  const missing = deps({ readers: { one: reader({}) } });
+  const fellBack = await lookupWord("missing", missing.deps);
+  assert.equal(fellBack.entry.source, "ai");
+  assert.equal("dictionaryId" in fellBack.entry, false);
+
+  const noDictionary = deps({ dictionaryId: "" });
+  const direct = await lookupWord("apple", noDictionary.deps);
+  assert.equal(direct.entry.source, "ai");
+  assert.equal("dictionaryId" in direct.entry, false);
+});
+
 test("falls back to ai when longman misses", async () => {
   const { deps: injected, calls } = deps({ readers: { one: reader({ apple: { key: "apple", html: fixture("apple") } }) } });
   const result = await lookupWord("missing", injected);
