@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildMdx, memoryFile } from "./helpers/mdx-fixture.mjs";
 import { FakeIndexedDB } from "./helpers/fake-indexeddb.mjs";
+import { createDictionaryStore } from "../src/lib/dictionary-store.js";
 
 const OPTIONS_URL = new URL("../src/options/options.js", import.meta.url);
 
@@ -19,10 +20,10 @@ function node(id = "") {
 }
 
 function newNode(id = "") {
+  let text = "";
   return {
     id,
     value: "",
-    textContent: "",
     className: "",
     hidden: false,
     disabled: false,
@@ -31,6 +32,13 @@ function newNode(id = "") {
     dataset: {},
     children: [],
     listeners: {},
+    get textContent() {
+      return text;
+    },
+    set textContent(value) {
+      text = value;
+      if (value === "") this.children = [];
+    },
     addEventListener(type, handler) {
       (this.listeners[type] ||= []).push(handler);
     },
@@ -44,6 +52,22 @@ function newNode(id = "") {
     focus() {},
     querySelector: () => null
   };
+}
+
+const storageState = { settings: {} };
+function resetNodes() {
+  nodes.clear();
+}
+function settle() {
+  return new Promise((resolve) => setTimeout(resolve, 10));
+}
+function storedItems() {
+  return node("storedDictionaries").children.filter((child) =>
+    String(child.className).includes("dictionary-item")
+  );
+}
+function headOf(item) {
+  return item.children[0];
 }
 
 const fixture = memoryFile(buildMdx([{ key: "apple", html: LONG_COLUMN_HTML }]), "LDOCE.mdx");
@@ -70,13 +94,40 @@ globalThis.chrome = {
   storage: {
     local: {
       async get() {
-        return { settings: {} };
+        return { settings: { ...storageState.settings } };
       },
-      async set() {}
+      async set(patch) {
+        storageState.settings = { ...storageState.settings, ...patch.settings };
+      }
     }
   }
 };
 globalThis.showDirectoryPicker = async () => directory;
+
+async function loadOptions() {
+  resetNodes();
+  await import(`${OPTIONS_URL.href}?case=${Math.random()}`);
+  await settle();
+}
+
+async function seedDictionary(id, name) {
+  const store = createDictionaryStore();
+  await store.add(
+    {
+      id,
+      name,
+      mdxName: `${name}.mdx`,
+      mddName: "",
+      dirHandle: null,
+      pathHint: "",
+      entryCount: 1,
+      audio: false,
+      importedAt: Date.now(),
+      status: "ok"
+    },
+    { keys: ["apple"] }
+  );
+}
 
 test("scans a dictionary directory and offers the Longman pair for import", async () => {
   await import(OPTIONS_URL.href);
@@ -129,4 +180,47 @@ test("reports a read failure instead of claiming an unsupported format", async (
   assert.match(hint.textContent, /读取词典失败/);
   assert.doesNotMatch(hint.textContent, /格式暂不支持/);
   assert.equal(node("dictionaryConfirm").hidden, true);
+});
+
+test("shows the direct-ai item even when no dictionary is imported", async () => {
+  storageState.settings = {};
+  await loadOptions();
+
+  const [item] = storedItems();
+  assert.ok(item, "expected the direct-ai item to be rendered");
+  assert.equal(item.dataset.directAi, "true");
+  const [, title] = headOf(item).children;
+  assert.equal(title.textContent, "不用本地词典");
+  assert.equal(headOf(item).children[0].checked, true);
+
+  const hint = node("storedDictionaries").children.find(
+    (child) => !String(child.className).includes("dictionary-item")
+  );
+  assert.equal(hint.textContent, "尚未导入本地词典。");
+});
+
+test("selecting direct ai clears the active dictionary but keeps the imported list", async () => {
+  await seedDictionary("one", "朗文");
+  await seedDictionary("two", "剑桥");
+  const store = createDictionaryStore();
+  await store.setActive("one");
+
+  await loadOptions();
+  assert.deepEqual(
+    storedItems().map((item) => item.dataset.id),
+    ["direct-ai", "one", "two"]
+  );
+  assert.equal(storedItems()[1].className.includes("active"), true);
+
+  await headOf(storedItems()[0]).children[0].listeners.change[0]();
+  await settle();
+
+  assert.equal(await store.activeId(), "");
+  const after = storedItems();
+  assert.equal(after[0].className.includes("active"), true);
+  assert.equal(after[1].className.includes("active"), false);
+  assert.deepEqual(
+    after.slice(1).map((item) => item.dataset.id),
+    ["one", "two"]
+  );
 });
