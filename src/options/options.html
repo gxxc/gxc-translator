@@ -33,6 +33,22 @@
 
       <section class="card">
         <div class="card-head">
+          <h2>本地词典</h2>
+          <button id="pickDictionary" class="secondary" type="button">选择词典目录</button>
+        </div>
+        <div id="dictionaryResults"></div>
+        <div id="dictionaryConfirm" class="dictionary-confirm" hidden>
+          <p class="hint">本工单仅完成目录识别，还没有导入功能。</p>
+          <div class="dictionary-actions">
+            <button id="confirmDictionary" class="primary" type="button">导入功能开发中</button>
+            <button id="cancelDictionary" class="secondary" type="button">取消</button>
+          </div>
+        </div>
+        <p id="dictionaryHint" class="hint"></p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
           <h2>翻译人设卡</h2>
           <button id="addPersona" class="secondary" type="button">新增人设</button>
         </div>
