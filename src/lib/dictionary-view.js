@@ -29,3 +29,36 @@ export function sortDictionaries(list, activeId) {
 export function canActivate(meta) {
   return Boolean(meta?.id) && meta.status === "ok";
 }
+
+export function dictionaryOptions(list, activeId) {
+  const dictionaries = Array.isArray(list) ? list : [];
+  if (dictionaries.length === 0) {
+    return [{ value: "", label: "无本地词典", disabled: true, danger: false, directAi: false }];
+  }
+  if (!dictionaries.some(canActivate)) {
+    return [{ value: "", label: "无可用词典", disabled: true, danger: false, directAi: false }];
+  }
+
+  const directAi = {
+    value: "",
+    label: "不用本地词典（直接 AI）",
+    disabled: false,
+    danger: false,
+    directAi: true
+  };
+
+  const toOption = (meta) => {
+    const available = canActivate(meta);
+    return {
+      value: String(meta?.id || ""),
+      label: `${meta?.name || meta?.id || "未命名词典"}${available ? "" : "（需重新授权）"}`,
+      disabled: !available,
+      danger: !available,
+      directAi: false
+    };
+  };
+  const available = dictionaries.filter(canActivate);
+  const unavailable = dictionaries.filter((meta) => !canActivate(meta));
+
+  return [directAi, ...available.map(toOption), ...unavailable.map(toOption)];
+}
