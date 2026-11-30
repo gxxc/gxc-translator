@@ -1,4 +1,4 @@
-import { loadSettings, normalizeSettings, TERM_MAX } from "../lib/defaults.js";
+import { activeEndpoint, loadSettings, normalizeSettings, TERM_MAX } from "../lib/defaults.js";
 import { buildTermInstruction, matchTerms } from "../lib/terms.js";
 import { createDictionaryStore } from "../lib/dictionary-store.js";
 import { lookupWord } from "../lib/lookup.js";

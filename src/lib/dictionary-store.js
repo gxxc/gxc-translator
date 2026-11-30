@@ -32,20 +32,45 @@ function waitForOpen(request) {
   });
 }
 
+const DATABASE_NAME = "gxc-dictionary";
+const DATABASE_VERSION = 2;
+const REQUIRED_STORES = ["dictionaries", "indexes"];
+
+function createStores(database) {
+  if (!database.objectStoreNames.contains("dictionaries")) {
+    database.createObjectStore("dictionaries", { keyPath: "id" });
+  }
+  if (!database.objectStoreNames.contains("indexes")) {
+    database.createObjectStore("indexes");
+  }
+}
+
+function missingStores(database) {
+  return REQUIRED_STORES.filter((name) => !database.objectStoreNames.contains(name));
+}
+
 export function createDictionaryStore({ indexedDB = defaultIndexedDB(), storage = defaultStorage() } = {}) {
-  const openDatabase = () => {
-    if (!indexedDB) throw new Error("IndexedDB 不可用");
-    const request = indexedDB.open("gxc-dictionary", 2);
-    request.onupgradeneeded = () => {
-      const database = request.result;
-      if (!database.objectStoreNames.contains("dictionaries")) {
-        database.createObjectStore("dictionaries", { keyPath: "id" });
-      }
-      if (!database.objectStoreNames.contains("indexes")) {
-        database.createObjectStore("indexes");
-      }
-    };
+  const openVersion = (version) => {
+    const request = indexedDB.open(DATABASE_NAME, version);
+    request.onupgradeneeded = () => createStores(request.result);
     return waitForOpen(request);
+  };
+
+  const openDatabase = async () => {
+    if (!indexedDB) throw new Error("IndexedDB 不可用");
+    const database = await openVersion(DATABASE_VERSION);
+    const missing = missingStores(database);
+    if (missing.length === 0) return database;
+
+    const nextVersion = database.version + 1;
+    database.close();
+    const repaired = await openVersion(nextVersion);
+    const stillMissing = missingStores(repaired);
+    if (stillMissing.length > 0) {
+      repaired.close();
+      throw new Error(`词典数据库缺少 ${stillMissing.join("、")}，请在浏览器设置中清除本站数据后重试`);
+    }
+    return repaired;
   };
 
   const withDatabase = async (callback) => {

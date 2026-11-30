@@ -53,9 +53,14 @@ function dispatch(request) {
 
 class FakeDatabase {
   constructor(record) {
+    this.record = record;
     this.stores = record.stores;
     this.keyPaths = record.keyPaths;
     this.objectStoreNames = { contains: (name) => record.stores.has(name) };
+  }
+
+  get version() {
+    return this.record.version;
   }
 
   createObjectStore(name, options = {}) {

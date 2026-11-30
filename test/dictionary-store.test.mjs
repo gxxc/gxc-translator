@@ -64,6 +64,17 @@ test("creates the object stores when upgrading a database that has none", async 
   assert.deepEqual((await store.list()).map((item) => item.id), ["legacy"]);
 });
 
+test("repairs a database opened at the current version without the stores", async () => {
+  const indexedDB = new FakeIndexedDB();
+  indexedDB.databases.set("gxc-dictionary", { version: 2, stores: new Map(), keyPaths: new Map() });
+  const store = createDictionaryStore({ indexedDB, storage: fakeStorage() });
+
+  await store.add(meta("repaired"), { keys: ["apple"] });
+
+  assert.deepEqual((await store.list()).map((item) => item.id), ["repaired"]);
+  assert.equal(indexedDB.databases.get("gxc-dictionary").version, 3);
+});
+
 test("removes partial records after import failure", async () => {
   const storage = fakeStorage();
   const store = createDictionaryStore({ indexedDB: new FakeIndexedDB(), storage });
