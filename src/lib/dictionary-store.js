@@ -205,5 +205,10 @@ export function createDictionaryStore({ indexedDB = defaultIndexedDB(), storage 
     return saveActive(id);
   };
 
-  return { list, get, add, remove, update, getIndex, activeId, setActive, pruneDuplicates };
+  const clearActive = async () => {
+    const id = await saveActive("");
+    return id;
+  };
+
+  return { list, get, add, remove, update, getIndex, activeId, setActive, clearActive, pruneDuplicates };
 }
