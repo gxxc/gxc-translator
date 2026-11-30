@@ -10,6 +10,8 @@ export function createImporter({ store = createDictionaryStore(), scanner = scan
       name: request.name,
       mdxName: request.mdxHandle.name,
       mddName: request.mddHandle?.name || "",
+      mdxHandle: request.mdxHandle || null,
+      mddHandle: request.mddHandle || null,
       pathNote: request.pathNote || "",
       mdxSize: request.mdxSize || 0,
       mddSize: request.mddSize || 0,
