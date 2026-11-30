@@ -24,8 +24,12 @@
     phr: "短语"
   };
 
+  const WORD_MAX = 80;
+  const AUTO_DELAY = 250;
+
   let enabled = true;
   let pageEnabled = true;
+  let selectionAuto = true;
   let host = null;
   let shadow = null;
   let menuHost = null;
@@ -34,26 +38,39 @@
   let pointer = null;
   let cardRect = null;
   let pendingSelection = null;
+  let cardQuery = "";
+  let cardAuto = false;
+  let autoTimer = 0;
+  let autoPending = "";
+  let downPoint = null;
+  let downSelection = "";
 
   const inlineJobs = new WeakMap();
 
   chrome.storage.local.get("settings").then(({ settings }) => {
     enabled = settings?.selectionEnabled !== false;
     pageEnabled = settings?.pageEnabled !== false;
+    selectionAuto = settings?.selectionAuto !== false;
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes.settings) {
       enabled = changes.settings.newValue?.selectionEnabled !== false;
       pageEnabled = changes.settings.newValue?.pageEnabled !== false;
+      selectionAuto = changes.settings.newValue?.selectionAuto !== false;
     }
   });
 
   document.addEventListener("mousedown", onMouseDown, true);
+  document.addEventListener("mouseup", onMouseUp, true);
   document.addEventListener("contextmenu", onContextMenu, true);
   document.addEventListener("keydown", onKeyDown, true);
   document.addEventListener("scroll", closeMenu, true);
   window.addEventListener("resize", dismiss, { passive: true });
+
+  function autoOn() {
+    return enabled && selectionAuto;
+  }
 
   function onKeyDown(event) {
     if (event.key === "Escape") dismiss();
@@ -62,17 +79,68 @@
   function onMouseDown(event) {
     pointer = { x: event.clientX, y: event.clientY };
     pendingSelection = event.button === 2 ? captureSelection() : null;
+    downPoint = { x: event.clientX, y: event.clientY };
+    downSelection = clean(window.getSelection()?.toString());
+    clearTimeout(autoTimer);
+    autoTimer = 0;
     if (host && !event.composedPath().includes(host)) close();
     if (menuHost && !event.composedPath().includes(menuHost)) closeMenu();
   }
 
+  function onMouseUp(event) {
+    if (event.button !== 0 || !autoOn()) return;
+    if (event.composedPath().some((node) => node === host || node === menuHost)) return;
+
+    pointer = { x: event.clientX, y: event.clientY };
+    clearTimeout(autoTimer);
+    const snapshot = captureSelection();
+    if (!snapshot) {
+      autoTimer = 0;
+      return;
+    }
+
+    const moved =
+      !downPoint || Math.abs(event.clientX - downPoint.x) > 4 || Math.abs(event.clientY - downPoint.y) > 4;
+    if (!moved && event.detail < 2 && snapshot.text === downSelection) {
+      autoTimer = 0;
+      return;
+    }
+
+    autoTimer = setTimeout(() => runAuto(snapshot.text), AUTO_DELAY);
+  }
+
+  function runAuto(text) {
+    autoTimer = 0;
+    if (!autoOn()) return;
+
+    const snapshot = captureSelection();
+    if (!snapshot || snapshot.text !== text) return;
+    if (!looksLikeWord(snapshot.text)) return;
+    if (autoPending === snapshot.text) return;
+    if (host && cardQuery === clean(snapshot.text)) return;
+
+    showWord(snapshot, true);
+    autoPending = snapshot.text;
+  }
+
+  function looksLikeWord(text) {
+    const value = clean(text);
+    if (!value || value.length > WORD_MAX) return false;
+    if (/[\u2E80-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\uF900-\uFAFF]/.test(value)) return false;
+    return value.split(" ").length <= 4;
+  }
+
   function dismiss() {
+    clearTimeout(autoTimer);
+    autoTimer = 0;
     close();
     closeMenu();
   }
 
   function onContextMenu(event) {
     if (!enabled) return;
+    clearTimeout(autoTimer);
+    autoTimer = 0;
     if (event.composedPath().some((node) => node === host || node === menuHost)) return;
 
     const snapshot = pendingSelection || captureSelection();
@@ -109,7 +177,6 @@
 
     const fallback = pointer ? document.elementFromPoint(pointer.x, pointer.y) : null;
     const block = blockOf(selection.anchorNode) || blockOf(fallback);
-    if (!block) return null;
 
     const first = rects[0];
     return {
@@ -172,6 +239,10 @@
       runMenuAction(action, snapshot);
     });
 
+    if (autoOn()) {
+      menuShadow.querySelector('[data-act="word"]')?.remove();
+    }
+
     if (!pageEnabled) {
       menuShadow.querySelectorAll('[data-act="page"], [data-act="restore"]').forEach((button) => {
         button.remove();
@@ -204,7 +275,7 @@
     if (action === "word") {
       showWord(snapshot);
     } else if (action === "paragraph") {
-      inlineTranslate(snapshot.block, snapshot.text);
+      if (snapshot.block) inlineTranslate(snapshot.block, snapshot.text);
     } else if (action === "glossary") {
       send({ type: "gxc:glossary", text: snapshot.text });
     } else if (action === "page") {
@@ -260,9 +331,11 @@
     });
   }
 
-  function showWord(payload) {
+  function showWord(payload, auto = false) {
     close();
     const id = ++requestId;
+    cardQuery = payload.text;
+    cardAuto = auto;
 
     host = document.createElement("div");
     host.className = "gxc-ui";
@@ -447,12 +520,18 @@
 
   async function lookup(id, text, onEntry) {
     const response = await send({ type: "gxc:lookup", text });
+    if (text === autoPending) autoPending = "";
     if (id !== requestId || !shadow) return;
 
     const body = shadow.querySelector(".body");
     body.textContent = "";
 
     if (!response.ok || !response.entry) {
+      if (cardAuto) {
+        close();
+        return;
+      }
+
       const error = document.createElement("div");
       error.className = "error";
       const messages = {
@@ -694,6 +773,9 @@
 
   function close() {
     requestId += 1;
+    cardQuery = "";
+    cardAuto = false;
+    autoPending = "";
     if (host) {
       host.remove();
       host = null;

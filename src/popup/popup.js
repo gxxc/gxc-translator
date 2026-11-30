@@ -22,6 +22,9 @@ async function init() {
   $("selectionEnabled").addEventListener("change", (event) => {
     toggle("selectionEnabled", event.target.checked);
   });
+  $("selectionAuto").addEventListener("change", (event) => {
+    toggle("selectionAuto", event.target.checked);
+  });
   $("options").addEventListener("click", () => {
     chrome.runtime.openOptionsPage();
     window.close();
@@ -40,6 +43,7 @@ function render() {
   select.value = settings.activeEndpointId;
   $("pageEnabled").checked = settings.pageEnabled;
   $("selectionEnabled").checked = settings.selectionEnabled;
+  $("selectionAuto").checked = settings.selectionAuto;
 }
 
 async function toggle(key, value) {
