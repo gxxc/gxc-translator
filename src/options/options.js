@@ -1,5 +1,6 @@
 import { normalizeSettings, DICTIONARY_LIMIT, parseBulk } from "../lib/defaults.js";
 import { formatSize, pairDictionaryFiles, probeStructure } from "../lib/dictionaries.js";
+import { openMdict } from "../lib/mdict.js";
 import { createDictionaryStore } from "../lib/dictionary-store.js";
 import { createImporter, STAGES } from "../lib/dictionary-import.js";
 import { canActivate, describeDictionary, sortDictionaries } from "../lib/dictionary-view.js";

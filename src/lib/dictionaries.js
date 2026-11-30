@@ -1,5 +1,3 @@
-import { openMdict } from "./mdict.js";
-
 const EXTENSIONS = new Map([
   [".mdx", "mdx"],
   [".mdd", "mdd"]
