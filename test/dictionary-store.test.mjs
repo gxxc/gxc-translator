@@ -75,6 +75,22 @@ test("repairs a database opened at the current version without the stores", asyn
   assert.equal(indexedDB.databases.get("gxc-dictionary").version, 3);
 });
 
+test("prunes duplicate dictionaries keeping the active one", async () => {
+  const storage = fakeStorage();
+  const store = createDictionaryStore({ indexedDB: new FakeIndexedDB(), storage });
+  const first = { ...meta("first"), mdxName: "LDOCE.mdx", mdxSize: 1000 };
+  const second = { ...meta("second"), mdxName: "LDOCE.mdx", mdxSize: 1000 };
+  const other = { ...meta("other"), mdxName: "Other.mdx", mdxSize: 2000 };
+  await store.add(first, { keys: ["apple"] });
+  await store.add(second, { keys: ["apple"] });
+  await store.add(other, { keys: ["banana"] });
+  await store.setActive("second");
+
+  assert.equal(await store.pruneDuplicates(), 1);
+  assert.deepEqual((await store.list()).map((item) => item.id).sort(), ["other", "second"]);
+  assert.equal(await store.activeId(), "second");
+});
+
 test("removes partial records after import failure", async () => {
   const storage = fakeStorage();
   const store = createDictionaryStore({ indexedDB: new FakeIndexedDB(), storage });

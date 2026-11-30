@@ -20,15 +20,19 @@ let pickedDirectory = null;
 init();
 
 async function init() {
+  bindControls();
   const stored = await chrome.storage.local.get("settings");
   settings = normalizeSettings(stored.settings);
   dictionaryStore = createDictionaryStore();
   importDictionary = createImporter({ store: dictionaryStore });
   fill();
-  renderStoredDictionaries().catch((error) =>
-    setDictionaryHint(error.message || "词典存储不可用", "error")
-  );
+  await dictionaryStore
+    .pruneDuplicates()
+    .then(() => renderStoredDictionaries())
+    .catch((error) => setDictionaryHint(error.message || "词典存储不可用", "error"));
+}
 
+function bindControls() {
   $("addPersona").addEventListener("click", addPersona);
   $("addEndpoint").addEventListener("click", addEndpoint);
   $("keepAdd").addEventListener("click", addKeepTerm);
@@ -59,7 +63,6 @@ function fill() {
   renderEndpoints();
   renderPersonas();
   renderTerms();
-  renderStoredDictionaries();
 }
 
 function renderEndpoints() {
@@ -433,10 +436,16 @@ async function confirmDictionary() {
   importController = new AbortController();
 
   try {
+    const existing = await dictionaryStore.list().catch(() => []);
     for (const entry of selected) {
+      const same = existing.find(
+        (item) =>
+          String(item.mdxName || "").toLowerCase() === entry.mdx.name.toLowerCase() &&
+          Number(item.mdxSize) === entry.mdx.size
+      );
       await importDictionary(
         {
-          id: crypto.randomUUID(),
+          id: same?.id || crypto.randomUUID(),
           name: entry.name,
           mdxHandle: entry.mdxHandle,
           mddHandle: entry.mddHandle,

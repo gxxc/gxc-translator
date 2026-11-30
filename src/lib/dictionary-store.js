@@ -176,11 +176,34 @@ export function createDictionaryStore({ indexedDB = defaultIndexedDB(), storage 
     return stored.settings?.activeDictionaryId || "";
   };
 
+  const pruneDuplicates = async () => {
+    const all = await list();
+    const active = await activeId();
+    const groups = new Map();
+    for (const item of all) {
+      const key = `${String(item.mdxName || "").toLowerCase()}\u0000${Number(item.mdxSize) || 0}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    }
+
+    let removed = 0;
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      const keep = group.find((item) => item.id === active) || group[0];
+      for (const item of group) {
+        if (item.id === keep.id) continue;
+        await remove(item.id);
+        removed += 1;
+      }
+    }
+    return removed;
+  };
+
   const setActive = async (id) => {
     const dictionary = await get(id);
     if (!dictionary) throw new Error("词典不存在");
     return saveActive(id);
   };
 
-  return { list, get, add, remove, update, getIndex, activeId, setActive };
+  return { list, get, add, remove, update, getIndex, activeId, setActive, pruneDuplicates };
 }
