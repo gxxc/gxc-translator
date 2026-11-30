@@ -315,6 +315,50 @@ summary {
   margin-bottom: 0;
 }
 
+.dictionary-toolbar {
+  display: flex;
+  gap: 8px;
+}
+
+.dictionary-item.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.dictionary-files {
+  font-size: 12px;
+}
+
+.dictionary-status {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dictionary-status.warning {
+  color: #f59e0b;
+}
+
+.dictionary-note {
+  display: grid;
+  gap: 4px;
+}
+
+.dictionary-note span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.dictionary-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dictionary-row-actions button {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
 .dictionary-progress {
   margin: 10px 0 16px;
 }

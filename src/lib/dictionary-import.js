@@ -3,13 +3,15 @@ const STAGES = ["读取头部", "建 key 索引", "建记录索引", "保存"];
 
 export function createImporter({ store = createDictionaryStore(), scanner = scannerWorker } = {}) {
   return async function importDictionary(request, options = {}) {
-    const { onProgress = () => {}, signal } = options;
+    const { onProgress = () => {}, signal, preserveExisting = false } = options;
     const id = request.id || crypto.randomUUID();
+  const dirHandle = request.dirHandle || null;
     const meta = {
       id,
       name: request.name,
       mdxName: request.mdxHandle.name,
       mddName: request.mddHandle?.name || "",
+      dirHandle,
       mdxHandle: request.mdxHandle || null,
       mddHandle: request.mddHandle || null,
       pathNote: request.pathNote || "",
@@ -39,7 +41,7 @@ export function createImporter({ store = createDictionaryStore(), scanner = scan
       progress({ stage: STAGES[3], percent: 100 });
       return meta;
     } catch (error) {
-      await store.remove(id);
+      if (!preserveExisting) await store.remove(id);
       throw error;
     } finally {
     }

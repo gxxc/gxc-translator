@@ -34,8 +34,15 @@
       <section class="card">
         <div class="card-head">
           <h2>本地词典</h2>
-          <button id="pickDictionary" class="secondary" type="button">选择词典目录</button>
+          <div class="dictionary-toolbar">
+            <button id="rescanDictionary" class="secondary" type="button">重新扫描</button>
+            <button id="pickDictionary" class="secondary" type="button">选择词典目录</button>
+          </div>
         </div>
+        <label class="check">
+          <input id="aiFallback" type="checkbox" />
+          <span>允许 AI 兜底（本地词典未收录时才请求模型接口）</span>
+        </label>
         <div id="dictionaryResults"></div>
         <div id="dictionaryConfirm" class="dictionary-confirm" hidden>
           <label class="narrow">
