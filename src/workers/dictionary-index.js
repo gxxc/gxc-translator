@@ -1,10 +1,4 @@
-import { index as buildIndex, openMdict } from "../lib/mdict.js";
-
-async function resourceKeys(file, hasMdd) {
-  if (!hasMdd) return [];
-  const reader = await openMdict(file);
-  return reader.keys();
-}
+import { index as buildIndex } from "../lib/mdict.js";
 
 self.onmessage = async (event) => {
   const { mdxFile, mddFile, hasMdd } = event.data || {};
@@ -13,13 +7,13 @@ self.onmessage = async (event) => {
     const index = await buildIndex(mdxFile);
     self.postMessage({ type: "progress", progress: { stage: "建 key 索引", percent: 45 } });
     self.postMessage({ type: "progress", progress: { stage: "建记录索引", percent: 78 } });
-    const resourceList = await resourceKeys(mddFile, hasMdd);
+    const mddIndex = hasMdd ? await buildIndex(mddFile) : null;
     self.postMessage({
       type: "done",
       index: {
         ...index,
-        resourceKeys: resourceList,
-        audio: hasMdd
+        mddIndex,
+        audio: Boolean(mddIndex)
       }
     });
   } catch (error) {
