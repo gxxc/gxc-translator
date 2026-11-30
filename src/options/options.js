@@ -319,7 +319,7 @@ async function pickDictionaryDirectory() {
   }
 
   if (probed.every((entry) => !entry.supported)) {
-    resetDictionarySelection("识别到词典文件，但格式暂不支持。", "error");
+    resetDictionarySelection(describeProbeFailure(probed), "error");
     renderDictionaryEntries(probed);
     return;
   }
@@ -338,6 +338,12 @@ async function firstContentKey(reader) {
   const keys = reader.keys();
   if (keys.length === 0) return "";
   return keys[0];
+}
+
+function describeProbeFailure(entries) {
+  const errors = [...new Set(entries.map((entry) => entry.probeError).filter(Boolean))];
+  if (errors.length > 0) return `读取词典失败：${errors.join("；")}`;
+  return "识别到词典文件，但格式暂不支持。";
 }
 
 function renderDictionaryEntries(entries = dictionaryEntries) {
@@ -362,9 +368,11 @@ function renderDictionaryEntries(entries = dictionaryEntries) {
     const name = document.createElement("span");
     name.className = "dictionary-name";
     name.textContent = entry.name;
+
     const status = document.createElement("span");
     status.className = "hint";
-    status.textContent = entry.supported ? "" : "格式暂不支持";
+    status.textContent = entry.supported ? "可导入" : entry.probeError ? "读取失败" : "格式暂不支持";
+
     label.append(checkbox, name, status);
 
     const detail = document.createElement("div");
@@ -373,7 +381,7 @@ function renderDictionaryEntries(entries = dictionaryEntries) {
       `MDX：${entry.mdx.name}（${formatSize(entry.mdx.size)}）`,
       entry.mdd ? `MDD：${entry.mdd.name}（${formatSize(entry.mdd.size)}）` : "MDD：无",
       entry.audio ? "音频：有" : "音频：无",
-      entry.probeError ? `探测失败：${entry.probeError}` : ""
+      entry.probeError ? `读取失败：${entry.probeError}` : ""
     ].filter(Boolean).join(" · ");
 
     item.append(label, detail);

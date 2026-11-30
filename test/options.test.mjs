@@ -1,48 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pathToFileURL } from "node:url";
+import { buildMdx, memoryFile } from "./helpers/mdx-fixture.mjs";
+import { FakeIndexedDB } from "./helpers/fake-indexeddb.mjs";
 
 const OPTIONS_URL = new URL("../src/options/options.js", import.meta.url);
-
-function u16(value) {
-  const bytes = new Uint8Array(2);
-  new DataView(bytes.buffer).setUint16(0, value, false);
-  return bytes;
-}
-
-function u32(value) {
-  const bytes = new Uint8Array(4);
-  new DataView(bytes.buffer).setUint32(0, value, false);
-  return bytes;
-}
-
-function u64(value) {
-  const bytes = new Uint8Array(8);
-  new DataView(bytes.buffer).setBigUint64(0, BigInt(value), false);
-  return bytes;
-}
-
-function utf16(text) {
-  const bytes = new Uint8Array(text.length * 2);
-  const view = new DataView(bytes.buffer);
-  for (let i = 0; i < text.length; i += 1) view.setUint16(i * 2, text.charCodeAt(i), true);
-  return bytes;
-}
-
-function join(parts) {
-  const total = parts.reduce((sum, part) => sum + part.length, 0);
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) {
-    bytes.set(part, offset);
-    offset += part.length;
-  }
-  return bytes;
-}
-
-function chunk(payload) {
-  return join([u32(0), u32(0), payload]);
-}
 
 const LONG_COLUMN_HTML = [
   '<link href="LM5style.css" rel="stylesheet" type="text/css" />',
@@ -51,104 +12,14 @@ const LONG_COLUMN_HTML = [
   "</div>"
 ].join("");
 
-function buildMdx(records) {
-  const header = utf16(
-    '<Dictionary GeneratedByEngineVersion="2.0" RequiredEngineVersion="2.0" Encrypted="0" Encoding="UTF-8" KeyCaseSensitive="No" Title="Fixture"/>'
-  );
-  const encoder = new TextEncoder();
-  const offsets = [];
-  let total = 0;
-  for (const item of records) {
-    offsets.push(total);
-    total += encoder.encode(item.html).length;
-  }
-
-  const keyPayload = join(
-    records.map((item, index) => join([u64(offsets[index]), encoder.encode(item.key), new Uint8Array([0])]))
-  );
-  const recordPayload = join(records.map((item) => encoder.encode(item.html)));
-  const first = encoder.encode(records[0].key);
-  const last = encoder.encode(records[records.length - 1].key);
-  const keyBlock = chunk(keyPayload);
-  const recordBlock = chunk(recordPayload);
-
-  const infoItem = join([
-    u64(records.length),
-    u16(first.length),
-    first,
-    new Uint8Array([0]),
-    u16(last.length),
-    last,
-    new Uint8Array([0]),
-    u64(keyBlock.length),
-    u64(keyPayload.length)
-  ]);
-  const info = chunk(infoItem);
-  const recordInfo = join([
-    u64(1),
-    u64(records.length),
-    u64(16),
-    u64(recordBlock.length),
-    u64(recordBlock.length),
-    u64(recordPayload.length)
-  ]);
-
-  return join([
-    u32(header.length),
-    header,
-    u32(0),
-    u64(1),
-    u64(records.length),
-    u64(infoItem.length),
-    u64(info.length),
-    u64(keyBlock.length),
-    u32(0),
-    info,
-    keyBlock,
-    recordInfo,
-    recordBlock
-  ]);
-}
-
-function memoryFile(name, bytes) {
-  return {
-    name,
-    size: bytes.length,
-    slice(start, end) {
-      return bytes.slice(start, end);
-    }
-  };
-}
-
-function fakeIndexedDB() {
-  return {
-    open() {
-      const request = {};
-      const transaction = {
-        objectStore: () => ({ getAll: () => ({}), get: () => ({}), put: () => ({}), delete: () => ({}) })
-      };
-      const database = {
-        objectStoreNames: { contains: () => true },
-        transaction() {
-          const created = { ...transaction, objectStore: transaction.objectStore };
-          setTimeout(() => created.oncomplete?.(), 0);
-          return created;
-        },
-        close() {}
-      };
-      setTimeout(() => {
-        request.result = database;
-        request.onsuccess?.();
-      }, 0);
-      return request;
-    }
-  };
-}
-
 const nodes = new Map();
 function node(id = "") {
-  if (nodes.has(id)) return nodes.get(id);
-  const created = {
+  if (!nodes.has(id)) nodes.set(id, newNode(id));
+  return nodes.get(id);
+}
+
+function newNode(id = "") {
+  return {
     id,
     value: "",
     textContent: "",
@@ -173,11 +44,9 @@ function node(id = "") {
     focus() {},
     querySelector: () => null
   };
-  nodes.set(id, created);
-  return created;
 }
 
-const fixture = memoryFile("LDOCE.mdx", buildMdx([{ key: "apple", html: LONG_COLUMN_HTML }]));
+const fixture = memoryFile(buildMdx([{ key: "apple", html: LONG_COLUMN_HTML }]), "LDOCE.mdx");
 const directory = {
   name: "LDOCE",
   async *values() {
@@ -194,9 +63,9 @@ const directory = {
 globalThis.window = globalThis;
 globalThis.document = {
   getElementById: (id) => node(id),
-  createElement: () => node(`node-${nodes.size + 1}`)
+  createElement: () => newNode()
 };
-globalThis.indexedDB = fakeIndexedDB();
+globalThis.indexedDB = new FakeIndexedDB();
 globalThis.chrome = {
   storage: {
     local: {
@@ -219,10 +88,45 @@ test("scans a dictionary directory and offers the Longman pair for import", asyn
 
   const hint = node("dictionaryHint");
   const results = node("dictionaryResults");
-  const detail = results.children.map((item) => item.children[1]?.textContent || "").join(" | ");
+  const [item] = results.children;
+  const [label, detail] = item.children;
+  const [checkbox, name, status] = label.children;
 
-  assert.doesNotMatch(detail, /探测失败/);
+  assert.doesNotMatch(detail.textContent, /读取失败|探测失败/);
+  assert.doesNotMatch(hint.textContent, /格式暂不支持|读取词典失败/);
+  assert.equal(name.textContent, "LDOCE");
+  assert.equal(status.textContent, "可导入");
+  assert.equal(checkbox.disabled, false);
+  assert.equal(checkbox.checked, true);
+  assert.match(detail.textContent, /MDX：LDOCE\.mdx/);
+
+  const confirm = node("dictionaryConfirm");
+  assert.equal(confirm.hidden, false);
+  assert.match(node("confirmDictionary").textContent, /确认导入：LDOCE/);
+});
+
+test("reports a read failure instead of claiming an unsupported format", async () => {
+  await import(OPTIONS_URL.href);
+  const brokenFixture = memoryFile(new TextEncoder().encode("not an mdx"), "Broken.mdx");
+  const brokenDirectory = {
+    name: "Broken",
+    async *values() {
+      yield { kind: "file", getFile: async () => brokenFixture };
+    },
+    async getFileHandle() {
+      return { getFile: async () => brokenFixture };
+    }
+  };
+  const original = globalThis.showDirectoryPicker;
+  globalThis.showDirectoryPicker = async () => brokenDirectory;
+  try {
+    await node("pickDictionary").listeners.click[0]();
+  } finally {
+    globalThis.showDirectoryPicker = original;
+  }
+
+  const hint = node("dictionaryHint");
+  assert.match(hint.textContent, /读取词典失败/);
   assert.doesNotMatch(hint.textContent, /格式暂不支持/);
-  assert.equal(node("dictionaryConfirm").hidden, false);
-  assert.match(detail, /MDX：LDOCE\.mdx/);
+  assert.equal(node("dictionaryConfirm").hidden, true);
 });
