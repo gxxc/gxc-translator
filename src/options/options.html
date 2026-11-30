@@ -33,6 +33,38 @@
 
       <section class="card">
         <div class="card-head">
+          <h2>本地词典</h2>
+          <button id="pickDictionary" class="secondary" type="button">选择词典目录</button>
+        </div>
+        <div id="dictionaryResults"></div>
+        <div id="dictionaryConfirm" class="dictionary-confirm" hidden>
+          <label class="narrow">
+            <span>路径备注（仅显示）</span>
+            <input id="dictionaryPath" placeholder="填目录名或完整路径" spellcheck="false" />
+          </label>
+          <div class="dictionary-actions">
+            <button id="confirmDictionary" class="primary" type="button">确认导入</button>
+            <button id="cancelDictionary" class="secondary" type="button">取消</button>
+          </div>
+        </div>
+        <div id="dictionaryProgress" class="dictionary-progress" hidden>
+          <div class="progress-line">
+            <span id="dictionaryStage">准备导入…</span>
+            <span id="dictionaryPercent">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="dictionaryProgressBar"></div>
+          </div>
+          <div class="dictionary-actions">
+            <button id="cancelDictionaryImport" class="secondary" type="button">取消</button>
+          </div>
+        </div>
+        <div id="storedDictionaries"></div>
+        <p id="dictionaryHint" class="hint"></p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
           <h2>翻译人设卡</h2>
           <button id="addPersona" class="secondary" type="button">新增人设</button>
         </div>

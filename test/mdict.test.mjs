@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, openSync, readSync, statSync } from "node:fs";
-import { openMdict, resourceKey } from "../src/lib/mdict.js";
+import { index, openMdict, openMdictFromIndex, resourceKey } from "../src/lib/mdict.js";
 
 const REAL_DIR = "D:\\欧路词典库\\1.朗文当代5双解版本带发音(推荐)";
 const REAL_MDX = process.env.GXC_MDX || `${REAL_DIR}\\LDOCE5++ V 1-35.mdx`;
@@ -212,4 +212,41 @@ test("reads mp3 bytes from the real MDD", { skip: !existsSync(REAL_MDD) }, async
   assert.ok(bytes.length > 1000);
   assert.equal(bytes[0], 0xff);
   assert.equal(bytes[1] & 0xe0, 0xe0);
+});
+
+test("serializes an index and rebuilds the same reader", async () => {
+  const file = memoryFile(
+    buildMdx([
+      { key: "apple", html: "<div>apple body</div>" },
+      { key: "apples", html: "@@@LINK=apple" },
+      { key: "banana", html: "<div>banana body</div>" }
+    ])
+  );
+  const original = await openMdict(file);
+  const serialized = JSON.parse(JSON.stringify(original.index));
+  const rebuilt = openMdictFromIndex(file, serialized);
+
+  assert.equal(rebuilt.entryCount, 3);
+  assert.deepEqual(rebuilt.keys(), ["apple", "apples", "banana"]);
+  assert.deepEqual(rebuilt.index, serialized);
+  assert.equal(await rebuilt.record("apple"), "<div>apple body</div>");
+  assert.deepEqual(await rebuilt.resolve("Apples"), { key: "apple", html: "<div>apple body</div>" });
+  assert.equal(rebuilt.has("APPLE"), original.has("APPLE"));
+  assert.equal(await rebuilt.record("missing"), null);
+  assert.ok(JSON.stringify(serialized).length < 2000);
+});
+
+test("creates the same compact index from the helper", async () => {
+  const file = memoryFile(
+    buildMdx([
+      { key: "apple", html: "<div>apple body</div>" },
+      { key: "banana", html: "@@@LINK=apple" }
+    ])
+  );
+  const compact = await index(file);
+  const rebuilt = openMdictFromIndex(file, compact);
+  assert.deepEqual(compact.keys, ["apple", "banana"]);
+  assert.deepEqual(compact.compressed.length, 2);
+  assert.deepEqual(compact.expanded.length, 2);
+  assert.deepEqual(await rebuilt.resolve("banana"), { key: "apple", html: "<div>apple body</div>" });
 });

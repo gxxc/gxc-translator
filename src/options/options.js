@@ -1,17 +1,28 @@
 import { normalizeSettings, DICTIONARY_LIMIT, parseBulk } from "../lib/defaults.js";
+import { formatSize, pairDictionaryFiles, probeStructure } from "../lib/dictionaries.js";
+import { createDictionaryStore } from "../lib/dictionary-store.js";
+import { createImporter, STAGES } from "../lib/dictionary-import.js";
 
 const $ = (id) => document.getElementById(id);
 let settings = normalizeSettings();
 let flashTimer = null;
 let termFlashTimer = null;
 let endpointFlashTimer = null;
+let dictionaryEntries = [];
+let dictionaryStore = null;
+let importDictionary = null;
+let importController = null;
+let selectedDictionaryKeys = new Set();
 
 init();
 
 async function init() {
   const stored = await chrome.storage.local.get("settings");
   settings = normalizeSettings(stored.settings);
+  dictionaryStore = createDictionaryStore();
+  importDictionary = createImporter({ store: dictionaryStore });
   fill();
+  renderStoredDictionaries();
 
   $("addPersona").addEventListener("click", addPersona);
   $("addEndpoint").addEventListener("click", addEndpoint);
@@ -22,6 +33,10 @@ async function init() {
     addKeepTerm();
   });
   $("importTerms").addEventListener("click", importTerms);
+  $("pickDictionary").addEventListener("click", pickDictionaryDirectory);
+  $("cancelDictionary").addEventListener("click", cancelDictionaryConfirm);
+  $("confirmDictionary").addEventListener("click", confirmDictionary);
+  $("cancelDictionaryImport").addEventListener("click", cancelDictionaryImport);
   $("save").addEventListener("click", save);
 }
 
@@ -36,6 +51,7 @@ function fill() {
   renderEndpoints();
   renderPersonas();
   renderTerms();
+  renderStoredDictionaries();
 }
 
 function renderEndpoints() {
@@ -246,6 +262,254 @@ function renderTerms() {
 
   renderKeep(keep);
   renderTrans(trans);
+}
+
+async function pickDictionaryDirectory() {
+  let directory;
+  try {
+    directory = await window.showDirectoryPicker({ mode: "read" });
+  } catch (error) {
+    resetDictionarySelection(error.name === "AbortError" ? "已取消选择目录" : "无法选择目录");
+    return;
+  }
+
+  $("dictionaryHint").textContent = "正在读取目录…";
+  $("dictionaryHint").className = "hint";
+  const directFiles = [];
+  try {
+    for await (const handle of directory.values()) {
+      if (handle.kind === "file") directFiles.push(await handle.getFile());
+    }
+  } catch (error) {
+    resetDictionarySelection(error.name === "NotAllowedError" ? "没有读取所选目录的权限" : "读取目录失败");
+    return;
+  }
+
+  const pairs = pairDictionaryFiles(directFiles);
+  if (pairs.length === 0) {
+    resetDictionarySelection("当前目录没有 .mdx/.mdd，请选择具体词典文件夹。根目录那一层通常只有子文件夹，没有词典文件。", "error");
+    return;
+  }
+
+  const probed = [];
+  for (const pair of pairs) {
+    let structure = "unsupported";
+    let probeError = "";
+    try {
+      const fileHandle = await directory.getFileHandle(pair.mdx.name);
+      const mddHandle = pair.mdd ? await directory.getFileHandle(pair.mdd.name) : null;
+      const reader = await openMdict(await fileHandle.getFile());
+      const key = await firstContentKey(reader);
+      const html = await reader.record(key);
+      structure = probeStructure(html);
+    } catch (error) {
+      probeError = error.message || "读取 MDX 失败";
+    }
+    probed.push({ ...pair, mdxHandle: fileHandle, mddHandle, supported: structure === "longman", probeError });
+  }
+
+  if (probed.every((entry) => !entry.supported)) {
+    resetDictionarySelection("识别到词典文件，但格式暂不支持。", "error");
+    renderDictionaryEntries(probed);
+    return;
+  }
+
+  dictionaryEntries = probed;
+  selectedDictionaryKeys = new Set(probed.filter((entry) => entry.supported).map((entry) => entry.key));
+  renderDictionaryEntries();
+  showDictionaryConfirm(probed.length === 1);
+}
+
+async function firstContentKey(reader) {
+  for (const key of reader.keys()) {
+    const html = await reader.record(key);
+    if (!String(html || "").startsWith("@@@LINK")) return key;
+  }
+  const keys = reader.keys();
+  if (keys.length === 0) return "";
+  return keys[0];
+}
+
+function renderDictionaryEntries(entries = dictionaryEntries) {
+  const box = $("dictionaryResults");
+  box.textContent = "";
+
+  for (const entry of entries) {
+    const item = document.createElement("div");
+    item.className = entry.supported ? "dictionary-item" : "dictionary-item unsupported";
+
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = entry.key;
+    checkbox.checked = selectedDictionaryKeys.has(entry.key);
+    checkbox.disabled = !entry.supported;
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) selectedDictionaryKeys.add(entry.key);
+      else selectedDictionaryKeys.delete(entry.key);
+    });
+
+    const name = document.createElement("span");
+    name.className = "dictionary-name";
+    name.textContent = entry.name;
+    const status = document.createElement("span");
+    status.className = "hint";
+    status.textContent = entry.supported ? "" : "格式暂不支持";
+    label.append(checkbox, name, status);
+
+    const detail = document.createElement("div");
+    detail.className = "hint";
+    detail.textContent = [
+      `MDX：${entry.mdx.name}（${formatSize(entry.mdx.size)}）`,
+      entry.mdd ? `MDD：${entry.mdd.name}（${formatSize(entry.mdd.size)}）` : "MDD：无",
+      entry.audio ? "音频：有" : "音频：无",
+      entry.probeError ? `探测失败：${entry.probeError}` : ""
+    ].filter(Boolean).join(" · ");
+
+    item.append(label, detail);
+    box.appendChild(item);
+  }
+}
+
+function showDictionaryConfirm(immediate) {
+  const selected = dictionaryEntries.filter((entry) => entry.supported && selectedDictionaryKeys.has(entry.key));
+  if (selected.length === 0) {
+    resetDictionarySelection("请至少选择一本支持格式的词典", "error");
+    return;
+  }
+  $("dictionaryConfirm").hidden = false;
+  $("confirmDictionary").textContent = immediate
+    ? `确认导入：${selected[0].name}`
+    : `导入（已选 ${selected.length} 本）`;
+  $("confirmDictionary").disabled = false;
+}
+
+function resetDictionarySelection(message, kind = "") {
+  dictionaryEntries = [];
+  selectedDictionaryKeys = new Set();
+  $("dictionaryResults").textContent = "";
+  $("dictionaryConfirm").hidden = true;
+  $("confirmDictionary").disabled = false;
+  $("dictionaryHint").textContent = message;
+  $("dictionaryHint").className = `hint ${kind}`.trim();
+}
+
+function cancelDictionaryConfirm() {
+  resetDictionarySelection("已取消，未写入任何存储", "ok");
+}
+
+async function confirmDictionary() {
+  const selected = dictionaryEntries.filter((entry) => entry.supported && selectedDictionaryKeys.has(entry.key));
+  if (selected.length === 0) return;
+
+  $("dictionaryConfirm").hidden = true;
+  $("confirmDictionary").disabled = true;
+  $("cancelDictionary").disabled = true;
+  $("dictionaryProgress").hidden = false;
+  $("dictionaryProgressBar").style.width = "0%";
+  $("dictionaryStage").textContent = "准备导入…";
+  $("dictionaryHint").textContent = "";
+  importController = new AbortController();
+
+  try {
+    for (const entry of selected) {
+      const meta = await importDictionary(
+        {
+          id: crypto.randomUUID(),
+          name: entry.name,
+          mdxHandle: entry.mdxHandle,
+          mddHandle: entry.mddHandle,
+          mdxSize: entry.mdx.size,
+          mddSize: entry.mdd?.size || 0,
+          pathNote: $("dictionaryPath").value.trim() || entry.key
+        },
+        {
+          onProgress: renderDictionaryProgress,
+          signal: importController.signal
+        }
+      );
+    }
+    await renderStoredDictionaries();
+    $("dictionaryHint").textContent = "导入完成";
+    $("dictionaryHint").className = "hint ok";
+  } catch (error) {
+    const canceled = error.name === "AbortError";
+    $("dictionaryHint").textContent = canceled ? "导入已取消" : error.message || "导入失败";
+    $("dictionaryHint").className = `hint ${canceled ? "" : "error"}`.trim();
+    await renderStoredDictionaries();
+  } finally {
+    importController = null;
+    $("dictionaryProgress").hidden = true;
+    $("confirmDictionary").disabled = false;
+    $("cancelDictionary").disabled = false;
+    dictionaryEntries = [];
+    selectedDictionaryKeys = new Set();
+    $("dictionaryResults").textContent = "";
+  }
+}
+
+async function cancelDictionaryImport() {
+  if (importController) {
+    importController.abort();
+    $("dictionaryStage").textContent = "正在取消…";
+  }
+}
+
+function renderDictionaryProgress(progress) {
+  const percent = Math.max(0, Math.min(100, Math.round(progress.percent || 0)));
+  $("dictionaryProgressBar").style.width = `${percent}%`;
+  $("dictionaryPercent").textContent = `${percent}%`;
+  $("dictionaryStage").textContent = STAGES.includes(progress.stage) ? progress.stage : progress.stage || "";
+}
+
+async function renderStoredDictionaries() {
+  const box = $("storedDictionaries");
+  box.textContent = "";
+  const dictionaries = await dictionaryStore.list();
+  settings.activeDictionaryId = await dictionaryStore.activeId();
+
+  if (dictionaries.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = "尚未导入本地词典。";
+    box.appendChild(empty);
+    return;
+  }
+
+  for (const dictionary of dictionaries) {
+    const item = document.createElement("div");
+    item.className = "dictionary-item stored";
+
+    const head = document.createElement("label");
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "activeDictionary";
+    radio.checked = dictionary.id === settings.activeDictionaryId;
+    radio.disabled = dictionary.status !== "ok";
+    radio.addEventListener("change", async () => {
+      await dictionaryStore.setActive(dictionary.id);
+      settings.activeDictionaryId = dictionary.id;
+      renderStoredDictionaries();
+    });
+
+    const name = document.createElement("span");
+    name.className = "dictionary-name";
+    name.textContent = dictionary.name;
+    head.append(radio, name);
+
+    const detail = document.createElement("div");
+    detail.className = "hint";
+    detail.textContent = [
+      `${dictionary.entryCount.toLocaleString()} 词条`,
+      formatSize((dictionary.mdxSize || 0) + (dictionary.mddSize || 0)),
+      dictionary.audio ? "音频：有" : "音频：无",
+      dictionary.pathNote,
+      new Date(dictionary.importedAt).toLocaleString()
+    ].filter(Boolean).join(" · ");
+
+    item.append(head, detail);
+    box.appendChild(item);
+  }
 }
 
 function renderKeep(items) {
