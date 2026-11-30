@@ -612,12 +612,42 @@ function renderDictionaryProgress(progress) {
   $("dictionaryStage").textContent = STAGES.includes(progress.stage) ? progress.stage : progress.stage || "";
 }
 
+function renderDirectAiItem(activeId) {
+  const item = document.createElement("div");
+  item.className = ["dictionary-item stored", activeId === "" ? "active" : ""].filter(Boolean).join(" ");
+  item.dataset.id = "direct-ai";
+  item.dataset.directAi = "true";
+
+  const head = document.createElement("div");
+  head.className = "dictionary-head";
+
+  const radio = document.createElement("input");
+  radio.type = "radio";
+  radio.name = "activeDictionary";
+  radio.checked = activeId === "";
+  radio.addEventListener("change", () => activateDictionary(""));
+
+  const name = document.createElement("span");
+  name.className = "dictionary-name";
+  name.textContent = "不用本地词典";
+
+  const badge = document.createElement("span");
+  badge.className = "dictionary-badge";
+  badge.textContent = "当前";
+  badge.hidden = activeId !== "";
+
+  head.append(radio, name, badge);
+  item.appendChild(head);
+  return item;
+}
+
 async function renderStoredDictionaries() {
   const box = $("storedDictionaries");
   box.textContent = "";
   const dictionaries = await dictionaryStore.list();
   settings.activeDictionaryId = await dictionaryStore.activeId();
   const sorted = sortDictionaries(dictionaries, settings.activeDictionaryId);
+  box.appendChild(renderDirectAiItem(settings.activeDictionaryId));
 
   if (dictionaries.length === 0) {
     const empty = document.createElement("p");
@@ -755,7 +785,8 @@ async function renderStoredDictionaries() {
 
 async function activateDictionary(id) {
   try {
-    await dictionaryStore.setActive(id);
+    if (id) await dictionaryStore.setActive(id);
+    else await dictionaryStore.clearActive();
     settings.activeDictionaryId = id;
     await renderStoredDictionaries();
   } catch (error) {
