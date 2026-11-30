@@ -417,7 +417,8 @@
       const messages = {
         needsPermission: "词典文件权限已失效，请到设置页重新授权",
         notFound: "朗文未收录，AI 兜底已关闭",
-        tooLong: "选中内容太长，请使用「划段翻译」"
+        tooLong: "选中内容太长，请使用「划段翻译」",
+        notWord: "选中内容像是整句，请使用「划段翻译」"
       };
       error.textContent = messages[response.code] || response.error || "查询失败";
       body.append(error);

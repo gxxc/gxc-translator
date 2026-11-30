@@ -2,6 +2,7 @@ import { activeEndpoint } from "./defaults.js";
 import { parseLongmanEntry } from "./longman.js";
 
 const WORD_MAX = 80;
+const CJK = /[\u2E80-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\uF900-\uFAFF]/;
 
 export function normalizeQuery(text) {
   const value = String(text || "")
@@ -15,6 +16,7 @@ export function normalizeQuery(text) {
 export async function lookupWord(text, deps) {
   const word = normalizeQuery(text);
   if (!word) return { ok: false, code: "tooLong" };
+  if (CJK.test(word) || word.split(" ").length > 4) return { ok: false, code: "notWord" };
 
   const settings = deps.normalizeSettings
     ? deps.normalizeSettings(await deps.loadSettings())

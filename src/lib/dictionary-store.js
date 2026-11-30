@@ -81,6 +81,18 @@ export function createDictionaryStore({ indexedDB = defaultIndexedDB(), storage 
     return id;
   };
 
+  const bumpRevision = async () => {
+    if (!storage) return;
+    const stored = await storage.get("settings");
+    const settings = stored.settings || {};
+    await storage.set({
+      settings: {
+        ...settings,
+        dictionaryRevision: (Number(settings.dictionaryRevision) || 0) + 1
+      }
+    });
+  };
+
   const list = async () =>
     withDatabase(async (database) =>
       requestValue(database.transaction("dictionaries", "readonly").objectStore("dictionaries").getAll())
@@ -104,6 +116,7 @@ export function createDictionaryStore({ indexedDB = defaultIndexedDB(), storage 
       indexes.put(dictionaryIndex, meta.id);
     }, "readwrite");
     if (previous) return meta;
+    await bumpRevision();
     const all = await list();
     if (all.length === 1) await saveActive(meta.id);
     return meta;
@@ -130,6 +143,7 @@ export function createDictionaryStore({ indexedDB = defaultIndexedDB(), storage 
     }, "readwrite");
     const active = await activeId();
     if (active === id) await fallbackActive();
+    await bumpRevision();
     return true;
   };
 

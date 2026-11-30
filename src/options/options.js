@@ -14,6 +14,7 @@ let dictionaryStore = null;
 let importDictionary = null;
 let importController = null;
 let selectedDictionaryKeys = new Set();
+let pickedDirectory = null;
 
 init();
 
@@ -276,6 +277,7 @@ async function pickDictionaryDirectory() {
     resetDictionarySelection(error.name === "AbortError" ? "已取消选择目录" : "无法选择目录");
     return;
   }
+  pickedDirectory = directory;
 
   $("dictionaryHint").textContent = "正在读取目录…";
   $("dictionaryHint").className = "hint";
@@ -303,8 +305,8 @@ async function pickDictionaryDirectory() {
     let fileHandle = null;
     let mddHandle = null;
     try {
-      const fileHandle = await directory.getFileHandle(pair.mdx.name);
-      const mddHandle = pair.mdd ? await directory.getFileHandle(pair.mdd.name) : null;
+      fileHandle = await directory.getFileHandle(pair.mdx.name);
+      mddHandle = pair.mdd ? await directory.getFileHandle(pair.mdd.name) : null;
       const reader = await openMdict(await fileHandle.getFile());
       const key = await firstContentKey(reader);
       const html = await reader.record(key);
@@ -421,13 +423,13 @@ async function confirmDictionary() {
 
   try {
     for (const entry of selected) {
-      const meta = await importDictionary(
+      await importDictionary(
         {
           id: crypto.randomUUID(),
           name: entry.name,
           mdxHandle: entry.mdxHandle,
           mddHandle: entry.mddHandle,
-          dirHandle: directory,
+          dirHandle: pickedDirectory,
           mdxSize: entry.mdx.size,
           mddSize: entry.mdd?.size || 0,
           pathNote: $("dictionaryPath").value.trim() || entry.key

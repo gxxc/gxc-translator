@@ -9,6 +9,7 @@ const WORD_MAX = 80;
 const cache = new Map();
 const lookupCache = new Map();
 const readers = new Map();
+let readersRevision = -1;
 const dictionaryStore = createDictionaryStore();
 const LOCAL_HOST = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(?::|\/|$)/i;
 const CJK = /[\u2E80-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\uF900-\uFAFF]/;
@@ -250,6 +251,11 @@ async function askAiLookup(word, settings) {
 }
 
 async function openDictionaryReader(id) {
+  const revision = Number((await loadSettings()).dictionaryRevision) || 0;
+  if (revision !== readersRevision) {
+    readers.clear();
+    readersRevision = revision;
+  }
   if (readers.has(id)) return readers.get(id);
 
   const dictionary = await dictionaryStore.get(id);

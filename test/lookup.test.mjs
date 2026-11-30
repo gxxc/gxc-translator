@@ -146,3 +146,11 @@ function diskFile(path) {
     readBytes: () => 0
   };
 }
+
+test("rejects sentence-like and CJK selections", async () => {
+  const { deps: fake } = deps({});
+  assert.equal((await lookupWord("今天天气不错", fake)).code, "notWord");
+  assert.equal((await lookupWord("this is a fairly long sentence to translate", fake)).code, "notWord");
+  const { deps: noDictionary } = deps({ dictionaryId: "" });
+  assert.equal((await lookupWord("ice cream", noDictionary)).ok, true);
+});
