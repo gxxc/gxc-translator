@@ -1,6 +1,6 @@
 # 划词词典切换下拉框
 
-**Status**: ready-for-agent
+**Status**: implemented
 
 ## Problem Statement
 

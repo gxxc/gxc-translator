@@ -1,6 +1,6 @@
 # 发音按请求携带的词典 id 取音
 
-**Status**: ready-for-agent
+**Status**: done
 
 **Blocked by**: none
 

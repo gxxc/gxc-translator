@@ -1,6 +1,6 @@
 # 划词词条携带来源词典 id
 
-**Status**: ready-for-agent
+**Status**: done
 
 **Blocked by**: none
 

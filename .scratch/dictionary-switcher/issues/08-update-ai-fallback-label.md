@@ -1,6 +1,6 @@
 # 修正 AI 兜底说明文字
 
-**Status**: ready-for-agent
+**Status**: done
 
 **Blocked by**: none
 

@@ -1,6 +1,6 @@
 # 下拉选项生成纯函数
 
-**Status**: ready-for-agent
+**Status**: done
 
 **Blocked by**: none
 

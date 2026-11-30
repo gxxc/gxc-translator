@@ -1,6 +1,6 @@
 # 划词卡片记住并上送来源词典 id
 
-**Status**: open
+**Status**: done
 
 **Blocked by**: 03, 04
 

@@ -1,6 +1,6 @@
 # 词典存储：清空当前词典
 
-**Status**: ready-for-agent
+**Status**: done
 
 **Blocked by**: none
 

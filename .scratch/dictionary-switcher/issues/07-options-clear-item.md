@@ -1,6 +1,6 @@
 # 设置页补「不用本地词典」选项
 
-**Status**: open
+**Status**: done
 
 **Blocked by**: 01, 02
 
