@@ -2,7 +2,8 @@ import { activeEndpoint, loadSettings, normalizeSettings, TERM_MAX } from "../li
 import { buildTermInstruction, matchTerms } from "../lib/terms.js";
 import { createDictionaryStore } from "../lib/dictionary-store.js";
 import { lookupWord } from "../lib/lookup.js";
-import { openMdictFromIndex, resourceKey } from "../lib/mdict.js";
+import { openMdictFromIndex } from "../lib/mdict.js";
+import { resolveAudio } from "../lib/audio.js";
 
 const CACHE_LIMIT = 600;
 const WORD_MAX = 80;
@@ -276,27 +277,11 @@ async function openDictionaryReader(id) {
   return reader;
 }
 
-async function audio({ key }) {
-  const id = await dictionaryStore.activeId();
-  if (!id) return { ok: false, error: "没有当前词典" };
-
-  const reader = await openDictionaryReader(id);
-  if (!reader) return { ok: false, error: "词典文件权限已失效，请到设置页重新授权" };
-  if (!reader.audio) return { ok: false, error: "当前词典没有发音资源" };
-
-  const resource = resourceKey(key);
-  if (!resource || !/\.mp3$/i.test(resource)) return { ok: false, error: "不支持的音频格式" };
-  const bytes = await reader.audio.resource(resource);
-  if (!bytes) return { ok: false, error: "发音资源不存在" };
-  return { ok: true, base64: toBase64(bytes), mime: "audio/mpeg" };
-}
-
-function toBase64(bytes) {
-  let binary = "";
-  for (let start = 0; start < bytes.length; start += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
-  }
-  return btoa(binary);
+async function audio({ key, dictionaryId }) {
+  return resolveAudio(
+    { key, dictionaryId },
+    { openReader: openDictionaryReader, activeId: dictionaryStore.activeId }
+  );
 }
 
 async function requestLookup(word, settings) {
