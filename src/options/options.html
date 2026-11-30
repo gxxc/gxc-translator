@@ -50,7 +50,7 @@
         </div>
         <label class="check">
           <input id="aiFallback" type="checkbox" />
-          <span>允许 AI 兜底（本地词典未收录时才请求模型接口）</span>
+          <span>允许 AI 兜底（仅当前词典未收录时生效；未选当前词典时直接走 AI，不受本开关影响）</span>
         </label>
         <div id="dictionaryResults"></div>
         <div id="dictionaryConfirm" class="dictionary-confirm" hidden>
