@@ -40,6 +40,7 @@ export async function lookupWord(text, deps) {
       if (parsed) {
         const entry = {
           ...parsed,
+          dictionaryId,
           ...(resolved.key.toLowerCase() === word.toLowerCase() ? {} : { redirectFrom: word })
         };
         setCache(deps.cache, cacheKey, entry);
