@@ -25,19 +25,17 @@ function transactionDone(transaction) {
 
 function waitForOpen(request) {
   return new Promise((resolve, reject) => {
-    request.onupgradeneeded = (event) => {
-      if (request.originalOnUpgrade) request.originalOnUpgrade(event);
-    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
+    request.onblocked = () =>
+      reject(new Error("词典数据库被其他设置页占用，请关闭其他设置页后重试"));
   });
 }
 
 export function createDictionaryStore({ indexedDB = defaultIndexedDB(), storage = defaultStorage() } = {}) {
   const openDatabase = () => {
     if (!indexedDB) throw new Error("IndexedDB 不可用");
-    const request = indexedDB.open("gxc-dictionary", 1);
-    request.originalOnUpgrade = request.onupgradeneeded;
+    const request = indexedDB.open("gxc-dictionary", 2);
     request.onupgradeneeded = () => {
       const database = request.result;
       if (!database.objectStoreNames.contains("dictionaries")) {

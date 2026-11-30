@@ -54,6 +54,16 @@ test("stores dictionary metadata and indexes", async () => {
   assert.equal(await store.activeId(), "");
 });
 
+test("creates the object stores when upgrading a database that has none", async () => {
+  const indexedDB = new FakeIndexedDB();
+  indexedDB.databases.set("gxc-dictionary", { version: 1, stores: new Map(), keyPaths: new Map() });
+  const store = createDictionaryStore({ indexedDB, storage: fakeStorage() });
+
+  await store.add(meta("legacy"), { keys: ["apple"] });
+
+  assert.deepEqual((await store.list()).map((item) => item.id), ["legacy"]);
+});
+
 test("removes partial records after import failure", async () => {
   const storage = fakeStorage();
   const store = createDictionaryStore({ indexedDB: new FakeIndexedDB(), storage });

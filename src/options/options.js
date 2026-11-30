@@ -25,7 +25,9 @@ async function init() {
   dictionaryStore = createDictionaryStore();
   importDictionary = createImporter({ store: dictionaryStore });
   fill();
-  renderStoredDictionaries();
+  renderStoredDictionaries().catch((error) =>
+    setDictionaryHint(error.message || "词典存储不可用", "error")
+  );
 
   $("addPersona").addEventListener("click", addPersona);
   $("addEndpoint").addEventListener("click", addEndpoint);
