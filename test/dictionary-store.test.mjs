@@ -112,7 +112,16 @@ function fakeStorage() {
 }
 
 function meta(id, name = `Dictionary ${id}`) {
-  return { id, name, mdxName: `${name}.mdx`, mddName: "", pathNote: "", entryCount: 2, audio: false };
+  return {
+    id,
+    name,
+    mdxName: `${name}.mdx`,
+    mddName: "",
+    dirHandle: { name: "dictionary-directory" },
+    pathNote: "",
+    entryCount: 2,
+    audio: false
+  };
 }
 
 test("stores dictionary metadata and indexes", async () => {
@@ -122,6 +131,7 @@ test("stores dictionary metadata and indexes", async () => {
 
   assert.deepEqual((await store.list()).map((item) => item.id), ["one", "two"]);
   assert.equal((await store.get("one")).name, "Dictionary one");
+  assert.deepEqual((await store.get("one")).dirHandle, { name: "dictionary-directory" });
   assert.deepEqual(await store.getIndex("two"), { keys: ["banana"] });
   await store.setActive("two");
   assert.equal(await store.activeId(), "two");
@@ -157,6 +167,28 @@ test("removes partial records after import failure", async () => {
   assert.equal(await store.get("broken"), undefined);
   assert.equal(await store.getIndex("broken"), undefined);
   assert.equal(await store.activeId(), "");
+});
+
+test("preserves an existing dictionary when rescan fails", async () => {
+  const store = createDictionaryStore({ indexedDB: new FakeIndexedDB(), storage: fakeStorage() });
+  const original = meta("existing");
+  await store.add(original, { keys: ["apple"] });
+  const importer = createImporter({
+    store,
+    scanner: async () => {
+      throw new Error("scan failed");
+    }
+  });
+
+  await assert.rejects(
+    importer(
+      { id: "existing", name: original.name, mdxHandle: { name: original.mdxName } },
+      { preserveExisting: true }
+    ),
+    /scan failed/
+  );
+  assert.deepEqual(await store.get("existing"), original);
+  assert.deepEqual(await store.getIndex("existing"), { keys: ["apple"] });
 });
 
 test("cancels an import before scanning", async () => {
