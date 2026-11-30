@@ -598,6 +598,7 @@
 
   function renderEntry(entry, text) {
     const body = shadow.querySelector(".body");
+    const dictionaryId = entry.dictionaryId;
     shadow.querySelector(".term").textContent = entry.word || text;
     shadow.querySelector(".phonetic").textContent = entry.phonetic || "";
     const head = shadow.querySelector(".head");
@@ -642,15 +643,15 @@
       if (!key || !/\.mp3$/i.test(key)) return;
       const button = document.createElement("button");
       button.textContent = voice === "us" ? "美音" : "英音";
-      button.addEventListener("click", () => playAudio(key));
+      button.addEventListener("click", () => playAudio(key, dictionaryId));
       audioActions.append(button);
     });
     head.insertBefore(audioActions, head.querySelector(".actions"));
     head.insertBefore(source, audioActions);
-    body.append(meta, renderLongman(entry));
+    body.append(meta, renderLongman(entry, dictionaryId));
   }
 
-  function renderLongman(entry) {
+  function renderLongman(entry, dictionaryId) {
     const root = document.createElement("div");
     root.className = "senses";
     entry.homographs.forEach((homograph) => {
@@ -667,7 +668,7 @@
 
         const ol = document.createElement("ol");
         ol.hidden = group.senses.length === 0;
-        group.senses.slice(0, 8).forEach((sense) => ol.append(renderSense(sense)));
+        group.senses.slice(0, 8).forEach((sense) => ol.append(renderSense(sense, dictionaryId)));
         root.append(ol);
 
         if (group.senses.length > 8) {
@@ -676,7 +677,7 @@
           expand.textContent = `展开全部 ${group.senses.length}`;
           expand.addEventListener("click", () => {
             ol.textContent = "";
-            group.senses.forEach((sense) => ol.append(renderSense(sense)));
+            group.senses.forEach((sense) => ol.append(renderSense(sense, dictionaryId)));
             expand.remove();
             settle();
           });
@@ -687,7 +688,7 @@
     return root;
   }
 
-  function renderSense(sense) {
+  function renderSense(sense, dictionaryId) {
     const li = document.createElement("li");
     if (sense.signpost) {
       const signpost = document.createElement("span");
@@ -724,7 +725,7 @@
       if (sense.example.audio) {
         const button = document.createElement("button");
         button.textContent = "▶";
-        button.addEventListener("click", () => playAudio(sense.example.audio));
+        button.addEventListener("click", () => playAudio(sense.example.audio, dictionaryId));
         example.append(button);
       }
       li.append(example);
@@ -732,8 +733,12 @@
     return li;
   }
 
-  async function playAudio(key) {
-    const response = await send({ type: "gxc:audio", key });
+  async function playAudio(key, dictionaryId) {
+    const response = await send({
+      type: "gxc:audio",
+      key,
+      ...(dictionaryId ? { dictionaryId } : {})
+    });
     if (!response.ok) {
       toast("发音暂时不可用");
       return;
