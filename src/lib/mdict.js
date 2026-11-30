@@ -290,11 +290,15 @@ export async function openMdict(fileLike) {
   const keyBlockOffset = infoOffset + infoSize;
   const keyBlockBytes = await read(keyBlockOffset, keyBlockOffset + keyBlockSize);
   const keys = [];
+  const offsets = [];
   let cursor = 0;
   for (const item of infoItems) {
     const block = await decodeBlock(keyBlockBytes.subarray(cursor, cursor + item.compressed), false);
     const parsed = parseKeys(block, keyDecoder, terminator);
-    for (const entry of parsed) keys.push(entry);
+    for (const entry of parsed) {
+      keys.push(entry.key);
+      offsets.push(entry.offset);
+    }
     cursor += item.compressed;
   }
   if (keys.length !== entryCount) throw new Error("词典词条数不一致");
@@ -317,13 +321,23 @@ export async function openMdict(fileLike) {
 
   const exact = new Map();
   const loose = new Map();
-  keys.forEach((entry, index) => {
-    if (!exact.has(entry.key)) exact.set(entry.key, index);
-    const lower = entry.key.toLowerCase();
+  keys.forEach((key, index) => {
+    if (!exact.has(key)) exact.set(key, index);
+    const lower = key.toLowerCase();
     if (!loose.has(lower)) loose.set(lower, index);
   });
 
   const caseSensitive = /KeyCaseSensitive="Yes"/i.test(headerText);
+  const compact = {
+    info,
+    entryCount,
+    size,
+    keys,
+    offsets,
+    compressed: compressedOffsets,
+    expanded: expandedOffsets,
+    caseSensitive
+  };
 
   const indexOf = (key) => {
     const raw = String(key || "");
@@ -367,9 +381,9 @@ export async function openMdict(fileLike) {
     return merged;
   };
 
-  const entryRange = (index) => {
-    const start = keys[index].offset;
-    const end = index + 1 < keys.length ? keys[index + 1].offset : expandedOffsets[recordBlockCount];
+  const entryRange = (position) => {
+    const start = offsets[position];
+    const end = position + 1 < keys.length ? offsets[position + 1] : expandedOffsets[recordBlockCount];
     return { start, end };
   };
 
@@ -393,7 +407,7 @@ export async function openMdict(fileLike) {
       const bytes = await recordBytes(index);
       const text = decoder.decode(bytes).replace(/\u0000+$/, "").trim();
       const link = text.match(/^@@@LINK=(.+)$/);
-      if (!link) return { key: keys[index].key, html: text };
+      if (!link) return { key: keys[index], html: text };
       current = link[1].trim();
     }
     return null;
@@ -409,11 +423,150 @@ export async function openMdict(fileLike) {
     info,
     entryCount,
     size,
-    keys: () => keys.map((entry) => entry.key),
+    index: compact,
+    keys: () => keys,
     has: (key) => indexOf(key) >= 0,
     hasResource: (key) => indexOf(key) >= 0,
     record,
     resolve,
     resource
   };
+}
+
+function buildReaderFromIndex(fileLike, index) {
+  const read = async (start, end) => {
+    const slice = await fileLike.slice(start, end);
+    if (slice instanceof Uint8Array) return slice;
+    if (slice instanceof ArrayBuffer) return new Uint8Array(slice);
+    if (typeof slice.arrayBuffer === "function") return new Uint8Array(await slice.arrayBuffer());
+    return new Uint8Array(slice);
+  };
+
+  const size = Number(fileLike.size);
+  const info = index.info;
+  const decoder = textDecoder(info.encoding);
+  const keys = [...index.keys];
+  const offsets = [...index.offsets];
+  const compressedOffsets = [...index.compressed];
+  const expandedOffsets = [...index.expanded];
+  const recordBlockCount = compressedOffsets.length - 1;
+
+  const exact = new Map();
+  const loose = new Map();
+  keys.forEach((key, position) => {
+    if (!exact.has(key)) exact.set(key, position);
+    const lower = key.toLowerCase();
+    if (!loose.has(lower)) loose.set(lower, position);
+  });
+
+  const caseSensitive = index.caseSensitive === true;
+  const indexOf = (key) => {
+    const raw = String(key || "");
+    if (exact.has(raw)) return exact.get(raw);
+    if (caseSensitive) return -1;
+    const lower = raw.toLowerCase();
+    return loose.has(lower) ? loose.get(lower) : -1;
+  };
+
+  const blockOf = (offset) => {
+    let low = 0;
+    let high = recordBlockCount - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (expandedOffsets[mid] <= offset) low = mid;
+      else high = mid - 1;
+    }
+    return low;
+  };
+
+  const recordBytesAt = async (start, end) => {
+    let block = blockOf(start);
+    const pieces = [];
+    let position = start;
+    while (position < end) {
+      const limit = Math.min(end, expandedOffsets[block + 1]);
+      const compressed = await read(compressedOffsets[block], compressedOffsets[block + 1]);
+      const data = await decodeBlock(compressed, false);
+      const from = position - expandedOffsets[block];
+      const to = limit - expandedOffsets[block];
+      pieces.push(data.subarray(from, to));
+      position = limit;
+      block += 1;
+    }
+    if (pieces.length === 1) return pieces[0];
+    const merged = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
+    let offset = 0;
+    for (const piece of pieces) {
+      merged.set(piece, offset);
+      offset += piece.length;
+    }
+    return merged;
+  };
+
+  const entryRange = (position) => {
+    const start = offsets[position];
+    const end = position + 1 < keys.length ? offsets[position + 1] : expandedOffsets[recordBlockCount];
+    return { start, end };
+  };
+
+  const recordBytes = (position) => {
+    const range = entryRange(position);
+    return recordBytesAt(range.start, range.end);
+  };
+
+  const record = async (key) => {
+    const position = indexOf(key);
+    if (position < 0) return null;
+    const bytes = await recordBytes(position);
+    return decoder.decode(bytes).replace(/\u0000+$/, "").trim();
+  };
+
+  const resolve = async (key) => {
+    let current = String(key || "");
+    for (let hop = 0; hop <= 3; hop += 1) {
+      const position = indexOf(current);
+      if (position < 0) return null;
+      const bytes = await recordBytes(position);
+      const text = decoder.decode(bytes).replace(/\u0000+$/, "").trim();
+      const link = text.match(/^@@@LINK=(.+)$/);
+      if (!link) return { key: keys[position], html: text };
+      current = link[1].trim();
+    }
+    return null;
+  };
+
+  const resource = async (key) => {
+    const position = indexOf(key);
+    if (position < 0) return null;
+    return recordBytes(position);
+  };
+
+  return {
+    info,
+    entryCount: index.entryCount,
+    size,
+    keys: () => keys,
+    has: (key) => indexOf(key) >= 0,
+    hasResource: (key) => indexOf(key) >= 0,
+    record,
+    resolve,
+    resource
+  };
+}
+
+export async function index(fileLike) {
+  const reader = await openMdict(fileLike);
+  return reader.index;
+}
+
+export function openMdictFromIndex(fileLike, index) {
+  const reader = buildReaderFromIndex(fileLike, index);
+  reader.index = {
+    ...index,
+    keys: reader.keys(),
+    offsets: [...index.offsets],
+    compressed: [...index.compressed],
+    expanded: [...index.expanded]
+  };
+  return reader;
 }
