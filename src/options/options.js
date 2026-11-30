@@ -677,11 +677,7 @@ async function renderStoredDictionaries() {
     radio.name = "activeDictionary";
     radio.checked = dictionary.id === settings.activeDictionaryId;
     radio.disabled = !canActivate(dictionary);
-    radio.addEventListener("change", async () => {
-      await dictionaryStore.setActive(dictionary.id);
-      settings.activeDictionaryId = dictionary.id;
-      renderStoredDictionaries();
-    });
+    radio.addEventListener("change", () => activateDictionary(dictionary.id));
 
     const name = document.createElement("span");
     name.className = "dictionary-name";
@@ -785,8 +781,7 @@ async function renderStoredDictionaries() {
 
 async function activateDictionary(id) {
   try {
-    if (id) await dictionaryStore.setActive(id);
-    else await dictionaryStore.clearActive();
+    await dictionaryStore.select(id);
     settings.activeDictionaryId = id;
     await renderStoredDictionaries();
   } catch (error) {

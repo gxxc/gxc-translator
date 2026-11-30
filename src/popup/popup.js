@@ -1,5 +1,5 @@
 import { normalizeSettings } from "../lib/defaults.js";
-import { canActivate, dictionaryOptions } from "../lib/dictionary-view.js";
+import { canActivate, dictionaryOptions, resolveSelection } from "../lib/dictionary-view.js";
 import { createDictionaryStore } from "../lib/dictionary-store.js";
 
 const $ = (id) => document.getElementById(id);
@@ -58,15 +58,18 @@ function render() {
 async function renderDictionaries() {
   const select = $("dictionarySelect");
   let dictionaries = [];
-  let loaded = false;
+  let loadError = null;
   try {
     dictionaries = await dictionaryStore.list();
-    loaded = true;
-  } catch {
-    dictionaries = [];
+  } catch (error) {
+    loadError = error;
   }
 
-  if (loaded && activeDictionaryId && !dictionaries.some((dictionary) => dictionary.id === activeDictionaryId)) {
+  if (
+    !loadError &&
+    activeDictionaryId &&
+    !dictionaries.some((dictionary) => dictionary.id === activeDictionaryId)
+  ) {
     try {
       await dictionaryStore.clearActive();
       activeDictionaryId = "";
@@ -76,7 +79,10 @@ async function renderDictionaries() {
     }
   }
 
-  const options = dictionaryOptions(dictionaries, activeDictionaryId);
+  const options = loadError
+    ? [{ value: "", label: "词典库读取失败", disabled: true, danger: false, directAi: false }]
+    : dictionaryOptions(dictionaries);
+
   select.textContent = "";
   options.forEach((option) => {
     const node = document.createElement("option");
@@ -86,21 +92,17 @@ async function renderDictionaries() {
     if (option.danger) node.style.color = "var(--danger)";
     select.appendChild(node);
   });
-  const known = options.some((option) => option.value === activeDictionaryId);
-  if (known) select.value = activeDictionaryId;
-  else select.selectedIndex = 0;
+  select.value = resolveSelection(options, activeDictionaryId);
   const current = dictionaries.find((dictionary) => dictionary.id === activeDictionaryId);
   const currentDanger = Boolean(current) && !canActivate(current);
   select.classList.toggle("danger", currentDanger);
+
+  if (loadError) setStatus(loadError.message || "词典库读取失败");
 }
 
 async function switchDictionary(id) {
   try {
-    if (id) {
-      await dictionaryStore.setActive(id);
-    } else {
-      await dictionaryStore.clearActive();
-    }
+    await dictionaryStore.select(id);
     activeDictionaryId = id;
     settings.activeDictionaryId = id;
     await renderDictionaries();

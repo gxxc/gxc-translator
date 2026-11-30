@@ -30,7 +30,7 @@ export function canActivate(meta) {
   return Boolean(meta?.id) && meta.status === "ok";
 }
 
-export function dictionaryOptions(list, activeId) {
+export function dictionaryOptions(list) {
   const dictionaries = Array.isArray(list) ? list : [];
   if (dictionaries.length === 0) {
     return [{ value: "", label: "无本地词典", disabled: true, danger: false, directAi: false }];
@@ -61,4 +61,11 @@ export function dictionaryOptions(list, activeId) {
   const unavailable = dictionaries.filter((meta) => !canActivate(meta));
 
   return [directAi, ...available.map(toOption), ...unavailable.map(toOption)];
+}
+
+export function resolveSelection(options, activeId) {
+  const list = Array.isArray(options) ? options : [];
+  const matched = list.find((option) => option.value === activeId);
+  if (matched) return matched.value;
+  return list[0]?.value ?? "";
 }
