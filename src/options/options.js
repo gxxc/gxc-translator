@@ -1,5 +1,7 @@
 import { normalizeSettings, DICTIONARY_LIMIT, parseBulk } from "../lib/defaults.js";
 import { formatSize, pairDictionaryFiles, probeStructure } from "../lib/dictionaries.js";
+import { createDictionaryStore } from "../lib/dictionary-store.js";
+import { createImporter, STAGES } from "../lib/dictionary-import.js";
 
 const $ = (id) => document.getElementById(id);
 let settings = normalizeSettings();
@@ -7,6 +9,9 @@ let flashTimer = null;
 let termFlashTimer = null;
 let endpointFlashTimer = null;
 let dictionaryEntries = [];
+let dictionaryStore = null;
+let importDictionary = null;
+let importController = null;
 let selectedDictionaryKeys = new Set();
 
 init();
@@ -14,7 +19,10 @@ init();
 async function init() {
   const stored = await chrome.storage.local.get("settings");
   settings = normalizeSettings(stored.settings);
+  dictionaryStore = createDictionaryStore();
+  importDictionary = createImporter({ store: dictionaryStore });
   fill();
+  renderStoredDictionaries();
 
   $("addPersona").addEventListener("click", addPersona);
   $("addEndpoint").addEventListener("click", addEndpoint);
@@ -27,6 +35,8 @@ async function init() {
   $("importTerms").addEventListener("click", importTerms);
   $("pickDictionary").addEventListener("click", pickDictionaryDirectory);
   $("cancelDictionary").addEventListener("click", cancelDictionaryConfirm);
+  $("confirmDictionary").addEventListener("click", confirmDictionary);
+  $("cancelDictionaryImport").addEventListener("click", cancelDictionaryImport);
   $("save").addEventListener("click", save);
 }
 
@@ -41,6 +51,7 @@ function fill() {
   renderEndpoints();
   renderPersonas();
   renderTerms();
+  renderStoredDictionaries();
 }
 
 function renderEndpoints() {
@@ -286,6 +297,7 @@ async function pickDictionaryDirectory() {
     let probeError = "";
     try {
       const fileHandle = await directory.getFileHandle(pair.mdx.name);
+      const mddHandle = pair.mdd ? await directory.getFileHandle(pair.mdd.name) : null;
       const reader = await openMdict(await fileHandle.getFile());
       const key = await firstContentKey(reader);
       const html = await reader.record(key);
@@ -293,7 +305,7 @@ async function pickDictionaryDirectory() {
     } catch (error) {
       probeError = error.message || "读取 MDX 失败";
     }
-    probed.push({ ...pair, supported: structure === "longman", probeError });
+    probed.push({ ...pair, mdxHandle: fileHandle, mddHandle, supported: structure === "longman", probeError });
   }
 
   if (probed.every((entry) => !entry.supported)) {
@@ -367,9 +379,9 @@ function showDictionaryConfirm(immediate) {
   }
   $("dictionaryConfirm").hidden = false;
   $("confirmDictionary").textContent = immediate
-    ? `确认导入：${selected[0].name}（导入功能开发中）`
-    : `导入功能开发中（已选 ${selected.length} 本）`;
-  $("confirmDictionary").disabled = true;
+    ? `确认导入：${selected[0].name}`
+    : `导入（已选 ${selected.length} 本）`;
+  $("confirmDictionary").disabled = false;
 }
 
 function resetDictionarySelection(message, kind = "") {
@@ -384,6 +396,120 @@ function resetDictionarySelection(message, kind = "") {
 
 function cancelDictionaryConfirm() {
   resetDictionarySelection("已取消，未写入任何存储", "ok");
+}
+
+async function confirmDictionary() {
+  const selected = dictionaryEntries.filter((entry) => entry.supported && selectedDictionaryKeys.has(entry.key));
+  if (selected.length === 0) return;
+
+  $("dictionaryConfirm").hidden = true;
+  $("confirmDictionary").disabled = true;
+  $("cancelDictionary").disabled = true;
+  $("dictionaryProgress").hidden = false;
+  $("dictionaryProgressBar").style.width = "0%";
+  $("dictionaryStage").textContent = "准备导入…";
+  $("dictionaryHint").textContent = "";
+  importController = new AbortController();
+
+  try {
+    for (const entry of selected) {
+      const meta = await importDictionary(
+        {
+          id: crypto.randomUUID(),
+          name: entry.name,
+          mdxHandle: entry.mdxHandle,
+          mddHandle: entry.mddHandle,
+          mdxSize: entry.mdx.size,
+          mddSize: entry.mdd?.size || 0,
+          pathNote: $("dictionaryPath").value.trim() || entry.key
+        },
+        {
+          onProgress: renderDictionaryProgress,
+          signal: importController.signal
+        }
+      );
+    }
+    await renderStoredDictionaries();
+    $("dictionaryHint").textContent = "导入完成";
+    $("dictionaryHint").className = "hint ok";
+  } catch (error) {
+    const canceled = error.name === "AbortError";
+    $("dictionaryHint").textContent = canceled ? "导入已取消" : error.message || "导入失败";
+    $("dictionaryHint").className = `hint ${canceled ? "" : "error"}`.trim();
+    await renderStoredDictionaries();
+  } finally {
+    importController = null;
+    $("dictionaryProgress").hidden = true;
+    $("confirmDictionary").disabled = false;
+    $("cancelDictionary").disabled = false;
+    dictionaryEntries = [];
+    selectedDictionaryKeys = new Set();
+    $("dictionaryResults").textContent = "";
+  }
+}
+
+async function cancelDictionaryImport() {
+  if (importController) {
+    importController.abort();
+    $("dictionaryStage").textContent = "正在取消…";
+  }
+}
+
+function renderDictionaryProgress(progress) {
+  const percent = Math.max(0, Math.min(100, Math.round(progress.percent || 0)));
+  $("dictionaryProgressBar").style.width = `${percent}%`;
+  $("dictionaryPercent").textContent = `${percent}%`;
+  $("dictionaryStage").textContent = STAGES.includes(progress.stage) ? progress.stage : progress.stage || "";
+}
+
+async function renderStoredDictionaries() {
+  const box = $("storedDictionaries");
+  box.textContent = "";
+  const dictionaries = await dictionaryStore.list();
+  settings.activeDictionaryId = await dictionaryStore.activeId();
+
+  if (dictionaries.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = "尚未导入本地词典。";
+    box.appendChild(empty);
+    return;
+  }
+
+  for (const dictionary of dictionaries) {
+    const item = document.createElement("div");
+    item.className = "dictionary-item stored";
+
+    const head = document.createElement("label");
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "activeDictionary";
+    radio.checked = dictionary.id === settings.activeDictionaryId;
+    radio.disabled = dictionary.status !== "ok";
+    radio.addEventListener("change", async () => {
+      await dictionaryStore.setActive(dictionary.id);
+      settings.activeDictionaryId = dictionary.id;
+      renderStoredDictionaries();
+    });
+
+    const name = document.createElement("span");
+    name.className = "dictionary-name";
+    name.textContent = dictionary.name;
+    head.append(radio, name);
+
+    const detail = document.createElement("div");
+    detail.className = "hint";
+    detail.textContent = [
+      `${dictionary.entryCount.toLocaleString()} 词条`,
+      formatSize((dictionary.mdxSize || 0) + (dictionary.mddSize || 0)),
+      dictionary.audio ? "音频：有" : "音频：无",
+      dictionary.pathNote,
+      new Date(dictionary.importedAt).toLocaleString()
+    ].filter(Boolean).join(" · ");
+
+    item.append(head, detail);
+    box.appendChild(item);
+  }
 }
 
 function renderKeep(items) {

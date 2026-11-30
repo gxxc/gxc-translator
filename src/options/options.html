@@ -38,12 +38,28 @@
         </div>
         <div id="dictionaryResults"></div>
         <div id="dictionaryConfirm" class="dictionary-confirm" hidden>
-          <p class="hint">本工单仅完成目录识别，还没有导入功能。</p>
+          <label class="narrow">
+            <span>路径备注（仅显示）</span>
+            <input id="dictionaryPath" placeholder="填目录名或完整路径" spellcheck="false" />
+          </label>
           <div class="dictionary-actions">
-            <button id="confirmDictionary" class="primary" type="button">导入功能开发中</button>
+            <button id="confirmDictionary" class="primary" type="button">确认导入</button>
             <button id="cancelDictionary" class="secondary" type="button">取消</button>
           </div>
         </div>
+        <div id="dictionaryProgress" class="dictionary-progress" hidden>
+          <div class="progress-line">
+            <span id="dictionaryStage">准备导入…</span>
+            <span id="dictionaryPercent">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="dictionaryProgressBar"></div>
+          </div>
+          <div class="dictionary-actions">
+            <button id="cancelDictionaryImport" class="secondary" type="button">取消</button>
+          </div>
+        </div>
+        <div id="storedDictionaries"></div>
         <p id="dictionaryHint" class="hint"></p>
       </section>
 

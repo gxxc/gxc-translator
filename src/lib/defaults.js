@@ -51,6 +51,8 @@ export const DEFAULT_SETTINGS = {
   selectionEnabled: true,
   personas: DEFAULT_PERSONAS,
   activePersonaId: "general",
+  activeDictionaryId: "",
+  aiFallback: true,
   dictionary: []
 };
 
@@ -171,6 +173,8 @@ export function normalizeSettings(raw = {}) {
   merged.concurrency = clamp(Math.round(Number(merged.concurrency) || 3), 1, 4);
   merged.pageEnabled = merged.pageEnabled !== false;
   merged.selectionEnabled = merged.selectionEnabled !== false;
+  merged.activeDictionaryId = String(merged.activeDictionaryId || "");
+  merged.aiFallback = merged.aiFallback !== false;
   merged.dictionary = normalizeDictionary(merged.dictionary);
 
   return merged;
