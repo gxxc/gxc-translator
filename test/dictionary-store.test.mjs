@@ -88,6 +88,17 @@ test("clearing an active dictionary that no longer exists does not throw", async
   assert.equal(await store.activeId(), "");
 });
 
+test("selects a dictionary or clears it through a single entry point", async () => {
+  const store = createDictionaryStore({ indexedDB: new FakeIndexedDB(), storage: fakeStorage() });
+  await store.add(meta("one"), { keys: ["apple"] });
+
+  assert.equal(await store.select("one"), "one");
+  assert.equal(await store.activeId(), "one");
+
+  assert.equal(await store.select(""), "");
+  assert.equal(await store.activeId(), "");
+});
+
 test("creates the object stores when upgrading a database that has none", async () => {
   const indexedDB = new FakeIndexedDB();
   indexedDB.databases.set("gxc-dictionary", { version: 1, stores: new Map(), keyPaths: new Map() });
