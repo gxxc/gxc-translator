@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { formatSize, pairDictionaryFiles } from "../src/lib/dictionaries.js";
-import { canActivate, describeDictionary, sortDictionaries } from "../src/lib/dictionary-view.js";
+import { canActivate, describeDictionary, dictionaryOptions, sortDictionaries } from "../src/lib/dictionary-view.js";
 
 test("pairs mdx and mdd files without case sensitivity", () => {
   const files = [
@@ -84,4 +84,63 @@ test("sorts active dictionaries first and gates activation", () => {
   assert.equal(canActivate(sorted[0]), true);
   assert.equal(canActivate(sorted[1]), false);
   assert.equal(canActivate({}), false);
+});
+
+test("shows a single disabled placeholder when no dictionaries exist", () => {
+  assert.deepEqual(dictionaryOptions([], ""), [
+    { value: "", label: "无本地词典", disabled: true, danger: false, directAi: false }
+  ]);
+});
+
+test("shows a single disabled placeholder when every dictionary is unavailable", () => {
+  const options = dictionaryOptions(
+    [
+      { id: "one", name: "朗文", status: "needsPermission" },
+      { id: "two", name: "剑桥", status: "needsPermission" }
+    ],
+    "one"
+  );
+  assert.deepEqual(options, [
+    { value: "", label: "无可用词典", disabled: true, danger: false, directAi: false }
+  ]);
+});
+
+test("lists direct AI first, then available dictionaries, then unavailable ones", () => {
+  const options = dictionaryOptions(
+    [
+      { id: "broken", name: "朗文", status: "needsPermission" },
+      { id: "ok", name: "剑桥", status: "ok" }
+    ],
+    "ok"
+  );
+  assert.deepEqual(options, [
+    { value: "", label: "不用本地词典（直接 AI）", disabled: false, danger: false, directAi: true },
+    { value: "ok", label: "剑桥", disabled: false, danger: false, directAi: false },
+    { value: "broken", label: "朗文（需重新授权）", disabled: true, danger: true, directAi: false }
+  ]);
+});
+
+test("keeps direct AI selected without picking a dictionary when the active id is empty", () => {
+  const options = dictionaryOptions(
+    [
+      { id: "one", name: "朗文", status: "ok" },
+      { id: "two", name: "剑桥", status: "ok" }
+    ],
+    ""
+  );
+  assert.equal(options[0].directAi, true);
+  assert.equal(options.filter((option) => option.directAi).length, 1);
+  assert.equal(options.length, 3);
+});
+
+test("treats a missing active id as empty instead of dropping it silently", () => {
+  const options = dictionaryOptions(
+    [
+      { id: "one", name: "朗文", status: "ok" },
+      { id: "two", name: "剑桥", status: "ok" }
+    ],
+    "deleted"
+  );
+  assert.equal(options[0].directAi, true);
+  assert.deepEqual(options.map((option) => option.value), ["", "one", "two"]);
 });
