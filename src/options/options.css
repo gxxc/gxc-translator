@@ -277,6 +277,36 @@ summary {
   background: rgba(220, 38, 38, 0.08);
 }
 
+.dictionary-item {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 8px;
+}
+
+.dictionary-item label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.dictionary-item.unsupported {
+  opacity: 0.7;
+  background: color-mix(in srgb, var(--muted) 8%, transparent);
+}
+
+.dictionary-name {
+  font-weight: 650;
+}
+
+.dictionary-actions {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+
 .lanes {
   display: grid;
   grid-template-columns: 1fr 1fr;
