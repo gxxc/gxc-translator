@@ -154,13 +154,15 @@
 
       .gxc-head {
         display: flex;
-        justify-content: space-between;
+        justify-content: flex-start;
         align-items: center;
         gap: 8px;
         margin-bottom: 8px;
         color: var(--card-muted);
         font-size: 12px;
       }
+
+      .gxc-actions { margin-left: auto; }
 
       .gxc-actions { display: flex; gap: 4px; }
       .gxc-actions span { color: var(--accent); padding: 2px 6px; border-radius: 6px; }
@@ -712,9 +714,10 @@
           <div class="gxc-card" data-variant="${variant}">
             <div class="gxc-head">
               <span>GXC 词典</span>
+              <span class="source-badge">${entry.source}</span>
               <span class="gxc-actions"><span>复制</span><span>关闭</span></span>
             </div>
-            <div class="gxc-word"><strong>${entry.word}</strong><span class="source-badge">${entry.source}</span></div>
+            <div class="gxc-word"><strong>${entry.word}</strong></div>
             ${phones}
             ${sensesHtml(entry)}
           </div>`;
