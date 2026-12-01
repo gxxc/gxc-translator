@@ -437,6 +437,16 @@
         color: #e8eaed;
         font-size: 15px;
         cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .dock #toggle-entry {
+        width: auto;
+        padding: 0 9px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        font-size: 11px;
+        color: #b7c0cf;
       }
 
       .dock button:hover { background: rgba(255, 255, 255, 0.14); }
@@ -511,7 +521,7 @@
           <dt>美音差异段</dt>
           <dd id="s-diff"></dd>
           <dt>数据来源</dt>
-          <dd>朗文当代 · record（n. / v. / adj.）</dd>
+          <dd>朗文当代 · record（n. / v.）</dd>
         </dl>
       </div>
     </section>
@@ -520,6 +530,7 @@
 
     <div class="dock" role="navigation" aria-label="原型变体切换">
       <span class="proto">原型</span>
+      <button type="button" id="toggle-entry" title="切换对照词条：record 各词性读法不同，bank 同音">bank 对照</button>
       <button type="button" id="prev" aria-label="上一个变体">←</button>
       <span class="variant" id="dock-label" aria-live="polite">A（分组堆叠）</span>
       <button type="button" id="next" aria-label="下一个变体">→</button>
@@ -529,10 +540,26 @@
       const ENTRY = {
         word: "record",
         source: "朗文当代",
+        rows: [
+          { pos: "n.", uk: "ˈrekɔːd", us: "-ərd" },
+          { pos: "v.", uk: "rɪˈkɔːd", us: "-ɔːrd" }
+        ],
         senses: [
-          { pos: "n.", name: "名词", defs: ["记录，记载", "唱片", "最高纪录"] },
-          { pos: "v.", name: "动词", defs: ["记录，记载", "录制"] },
-          { pos: "adj.", name: "形容词", defs: ["创纪录的，空前的"] }
+          { pos: "n.", name: "名词", defs: ["记录，记载；档案", "〔尤指体育运动的〕纪录", "唱片", "〔某人或某事物过去的〕记录；经历；履历"] },
+          { pos: "v.", name: "动词", defs: ["记录", "录制；录（音）；录（像）", "〔仪器〕显示，记录"] }
+        ]
+      };
+
+      const SAME_SOUND_ENTRY = {
+        word: "bank",
+        source: "朗文当代",
+        rows: [
+          { pos: "n.", uk: "bæŋk", us: "bæŋk" },
+          { pos: "v.", uk: "bæŋk", us: "bæŋk" }
+        ],
+        senses: [
+          { pos: "n.", name: "名词", defs: ["银行", "河岸"] },
+          { pos: "v.", name: "动词", defs: ["把钱存入银行"] }
         ]
       };
 
@@ -540,7 +567,7 @@
         A: {
           name: "分组堆叠",
           tradeoff: "按口音聚合最贴近词典排版，但同一词性被拆成两行，英美对照需要上下扫。",
-          diff: "美音原样显示 /-ərd/ 与 /-ˈkɔːrd/，不省略、不补全，组头标注「只给差异段」。"
+          diff: "美音原样显示词典给的 /-ərd/、/-ɔːrd/，不做任何拼接或补全；各词性读法相同时不显示词性胶囊。"
         },
         B: {
           name: "双列对照",
@@ -567,7 +594,12 @@
       };
 
       let current = "A";
+      let useSameSound = false;
       let toastTimer = 0;
+
+      function activeEntry() {
+        return useSameSound ? SAME_SOUND_ENTRY : ENTRY;
+      }
 
       function playBtn(accent, withLabel = true) {
         const name = accent === "uk" ? "英" : "美";
@@ -576,21 +608,36 @@
         return `<button type="button" class="${cls}" data-accent="${accent}" title="原型：播放${name}音（词条级音频，未加载）" aria-label="播放${name}音（原型）"><span class="tri" aria-hidden="true">▶</span>${label}</button>`;
       }
 
-      function phonesA() {
+      function ipaHtml(text) {
+        return `/${String(text).replace(/(^|\s)-/g, '$1<span class="diffmark">-</span>')}/`;
+      }
+
+      function mergeRows(entry, accent) {
+        const merged = [];
+        for (const row of entry.rows) {
+          const ipa = row[accent];
+          const tail = merged[merged.length - 1];
+          if (tail && tail.ipa === ipa) tail.pos.push(row.pos);
+          else merged.push({ ipa, pos: [row.pos] });
+        }
+        return merged;
+      }
+
+      function accentBlock(label, code, accent, rows) {
+        const showTags = rows.length > 1;
+        const body = rows
+          .map((row) => `
+              <div class="phone-row">${playBtn(accent)}${showTags ? `<span class="pos-tag">${row.pos.join(" ")}</span>` : ""}<span class="ipa" title="词典原值 ${row.ipa}">${ipaHtml(row.ipa)}</span></div>`)
+          .join("");
         return `
-          <div class="phones phones-a">
             <div class="accent-block">
-              <div class="accent-head"><span class="accent-name">英音</span><span class="accent-code">UK</span></div>
-              <div class="phone-row">${playBtn("uk")}<span class="pos-tag">n.</span><span class="ipa" title="英音名词 /ˈrekɔːd/">/ˈrekɔːd/</span></div>
-              <div class="phone-row">${playBtn("uk")}<span class="pos-tag">v.</span><span class="ipa" title="英音动词 /rɪˈkɔːd/">/rɪˈkɔːd/</span></div>
-            </div>
-            <div class="accent-block">
-              <div class="accent-head"><span class="accent-name">美音</span><span class="accent-code">US</span><span class="accent-note">只给差异段</span></div>
-              <div class="phone-row">${playBtn("us")}<span class="pos-tag">n.</span><span class="ipa" title="美音只给差异段 /-ərd/；- 表示前半 ˈrek 同英音，完整为 /ˈrekərd/">/<span class="diffmark">-</span>ərd/</span></div>
-              <div class="phone-row">${playBtn("us")}<span class="pos-tag">v.</span><span class="ipa" title="美音只给差异段 /-ˈkɔːrd/；- 表示前半 rɪ 同英音，完整为 /rɪˈkɔːrd/">/<span class="diffmark">-</span>ˈkɔːrd/</span></div>
-              <p class="legend">美音只给差异段，<span class="mono">-</span> 表示前半与英音相同。</p>
-            </div>
-            <div class="shared-row"><span class="pos-tag">adj.</span><span class="ipa ipa-none" title="朗文未给形容词独立音标">—</span><span class="shared-note">词典未给独立音标</span></div>
+              <div class="accent-head"><span class="accent-name">${label}</span><span class="accent-code">${code}</span></div>${body}
+            </div>`;
+      }
+
+      function phonesA(entry) {
+        return `
+          <div class="phones phones-a">${accentBlock("英音", "UK", "uk", mergeRows(entry, "uk"))}${accentBlock("美音", "US", "us", mergeRows(entry, "us"))}
           </div>`;
       }
 
@@ -611,10 +658,6 @@
               <span class="pos-tag">v.</span>
               <span class="ipa" title="英音动词 /rɪˈkɔːd/">/rɪˈkɔːd/</span>
               <span class="ipa" title="朗文美音只给差异段：- 表示前半与英音相同">/<span class="diffmark">-</span>ˈkɔːrd/</span>
-            </div>
-            <div class="b-row is-adj">
-              <span class="pos-tag">adj.</span>
-              <span class="merged-note">词典未给独立音标</span>
             </div>
             <p class="legend">
               <span>播放是词条级音频，所以放在两个列头。</span>
@@ -642,10 +685,6 @@
                 <span class="ipa" title="朗文美音只给差异段：- 表示前半与英音相同">/<span class="diffmark">-</span>ˈkɔːrd/</span>${playBtn("us")}
               </span>
             </div>
-            <div class="c-row is-adj">
-              <span class="pos-tag">adj.</span>
-              <span class="c-pair"><span class="ipa ipa-none" title="朗文未给形容词独立音标">—</span><span class="shared-note">词典未给独立音标</span></span>
-            </div>
             <p class="legend">
               <span>美音为朗文原值 <span class="mono">-</span>ərd / <span class="mono">-</span>ˈkɔːrd。</span>
               <span><span class="mono">-</span> 表示前半与英音相同，不省略、不补全。</span>
@@ -653,8 +692,8 @@
           </div>`;
       }
 
-      function sensesHtml() {
-        const groups = ENTRY.senses
+      function sensesHtml(entry) {
+        const groups = entry.senses
           .map((sense) => {
             const items = sense.defs.map((def) => `<li>${def}</li>`).join("");
             return `
@@ -667,23 +706,23 @@
         return `<div class="gxc-senses">${groups}</div>`;
       }
 
-      function cardHtml(variant) {
-        const phones = variant === "A" ? phonesA() : variant === "B" ? phonesB() : phonesC();
+      function cardHtml(variant, entry) {
+        const phones = variant === "A" ? phonesA(entry) : variant === "B" ? phonesB() : phonesC();
         return `
           <div class="gxc-card" data-variant="${variant}">
             <div class="gxc-head">
               <span>GXC 词典</span>
               <span class="gxc-actions"><span>复制</span><span>关闭</span></span>
             </div>
-            <div class="gxc-word"><strong>${ENTRY.word}</strong><span class="source-badge">${ENTRY.source}</span></div>
+            <div class="gxc-word"><strong>${entry.word}</strong><span class="source-badge">${entry.source}</span></div>
             ${phones}
-            ${sensesHtml()}
+            ${sensesHtml(entry)}
           </div>`;
       }
 
       function render() {
         const variant = VARIANTS[current];
-        app.slot.innerHTML = cardHtml(current);
+        app.slot.innerHTML = cardHtml(current, activeEntry());
         app.dockLabel.textContent = `${current}（${variant.name}）`;
         app.sKey.textContent = current;
         app.sName.textContent = variant.name;
@@ -730,16 +769,27 @@
       function syncUrl() {
         const url = new URL(location.href);
         url.searchParams.set("variant", current);
+        if (useSameSound) url.searchParams.set("entry", "bank");
+        else url.searchParams.delete("entry");
         try {
           history.replaceState(null, "", url);
         } catch {}
       }
 
       function init() {
-        const requested = (new URLSearchParams(location.search).get("variant") || "A").toUpperCase();
+        const params = new URLSearchParams(location.search);
+        const requested = (params.get("variant") || "A").toUpperCase();
         current = VARIANTS[requested] ? requested : "A";
+        useSameSound = params.get("entry") === "bank";
+        document.getElementById("toggle-entry").textContent = useSameSound ? "record 对照" : "bank 对照";
         document.getElementById("prev").addEventListener("click", () => step(-1));
         document.getElementById("next").addEventListener("click", () => step(1));
+        const toggle = document.getElementById("toggle-entry");
+        toggle.addEventListener("click", () => {
+          useSameSound = !useSameSound;
+          toggle.textContent = useSameSound ? "record 对照" : "bank 对照";
+          render();
+        });
         document.addEventListener("keydown", onKey);
         app.slot.addEventListener("click", onCardClick);
         render();
