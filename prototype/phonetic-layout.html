@@ -187,14 +187,13 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 30px;
-        padding: 1px 5px;
-        border: 1px solid var(--tag-border);
-        border-radius: 5px;
-        color: var(--tag-text);
-        font-size: 11px;
-        font-style: italic;
-        line-height: 15px;
+        min-width: 26px;
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 10px;
+        line-height: 16px;
         letter-spacing: 0.01em;
       }
 
@@ -253,33 +252,34 @@
 
       .phone-row {
         display: grid;
-        grid-template-columns: 38px 38px minmax(0, 1fr);
+        grid-template-columns: auto auto minmax(0, 1fr);
+        justify-content: start;
         align-items: center;
-        gap: 8px;
-        padding: 2px 0;
+        column-gap: 5px;
+        padding: 1px 0;
       }
 
       .shared-row {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin-top: 7px;
-        padding-top: 7px;
-        padding-left: 46px;
+        gap: 5px;
+        margin-top: 6px;
+        padding-top: 6px;
+        padding-left: 44px;
         border-top: 1px solid var(--card-hairline);
       }
 
       .shared-note { color: var(--card-muted); font-size: 11.5px; }
 
       .legend {
-        display: flex;
-        flex-direction: column;
-        gap: 1px;
+        display: block;
         margin: 5px 0 0;
         color: var(--card-muted);
         font-size: 11px;
         line-height: 1.5;
       }
+
+      .legend > span:not(.mono) { display: block; }
 
       .legend .mono { color: var(--ph); font-weight: 600; }
 
@@ -540,17 +540,17 @@
         A: {
           name: "分组堆叠",
           tradeoff: "按口音聚合最贴近词典排版，但同一词性被拆成两行，英美对照需要上下扫。",
-          diff: "原样显示 /-ərd/ 与 /-ˈkɔːrd/，用浅色连字符和组头小字「只给差异段」说明前半同英音。"
+          diff: "美音原样显示 /-ərd/ 与 /-ˈkɔːrd/，不省略、不补全，组头标注「只给差异段」。"
         },
         B: {
           name: "双列对照",
           tradeoff: "英美并排、词性对齐，差异一眼可比；代价是窄卡片里两列各只剩约一半宽度。",
-          diff: "按英音补全为 /ˈrekərd/ 与 /rɪˈkɔːrd/，高亮词典给出的差异段，其余前缀为补全。"
+          diff: "美音原样显示 /-ərd/ 与 /-ˈkɔːrd/，不补全，仅以浅色连字符标出差异段起点。"
         },
         C: {
           name: "音标优先",
           tradeoff: "每个词性一行、音标成对，信息密度最高；代价是口音分组消失，扫读更依赖标签。",
-          diff: "用 /…ərd/ 与 /…ˈkɔːrd/ 省略同英音前缀，… 以浅色显示，完整形式放进 title 与脚注。"
+          diff: "美音原样显示 /-ərd/ 与 /-ˈkɔːrd/，与英音并排且不省略前缀，靠行内位置区分口音。"
         }
       };
 
@@ -588,7 +588,7 @@
               <div class="accent-head"><span class="accent-name">美音</span><span class="accent-code">US</span><span class="accent-note">只给差异段</span></div>
               <div class="phone-row">${playBtn("us")}<span class="pos-tag">n.</span><span class="ipa" title="美音只给差异段 /-ərd/；- 表示前半 ˈrek 同英音，完整为 /ˈrekərd/">/<span class="diffmark">-</span>ərd/</span></div>
               <div class="phone-row">${playBtn("us")}<span class="pos-tag">v.</span><span class="ipa" title="美音只给差异段 /-ˈkɔːrd/；- 表示前半 rɪ 同英音，完整为 /rɪˈkɔːrd/">/<span class="diffmark">-</span>ˈkɔːrd/</span></div>
-              <p class="legend">美音只给差异段：<span class="mono">-</span> 表示前半与英音相同。</p>
+              <p class="legend">美音只给差异段，<span class="mono">-</span> 表示前半与英音相同。</p>
             </div>
             <div class="shared-row"><span class="pos-tag">adj.</span><span class="ipa ipa-none" title="朗文未给形容词独立音标">—</span><span class="shared-note">词典未给独立音标</span></div>
           </div>`;
@@ -605,12 +605,12 @@
             <div class="b-row">
               <span class="pos-tag">n.</span>
               <span class="ipa" title="英音名词 /ˈrekɔːd/">/ˈrekɔːd/</span>
-              <span class="ipa" title="朗文美音只给差异段 -ərd；完整形式按英音补全为 /ˈrekərd/">/ˈrek<span class="diffseg">ərd</span>/</span>
+              <span class="ipa" title="朗文美音只给差异段：- 表示前半与英音相同">/<span class="diffmark">-</span>ərd/</span>
             </div>
             <div class="b-row">
               <span class="pos-tag">v.</span>
               <span class="ipa" title="英音动词 /rɪˈkɔːd/">/rɪˈkɔːd/</span>
-              <span class="ipa" title="朗文美音只给差异段 -ˈkɔːrd；完整形式按英音补全为 /rɪˈkɔːrd/">/rɪ<span class="diffseg">ˈkɔːrd</span>/</span>
+              <span class="ipa" title="朗文美音只给差异段：- 表示前半与英音相同">/<span class="diffmark">-</span>ˈkɔːrd/</span>
             </div>
             <div class="b-row is-adj">
               <span class="pos-tag">adj.</span>
@@ -618,7 +618,7 @@
             </div>
             <p class="legend">
               <span>播放是词条级音频，所以放在两个列头。</span>
-              <span>美音高亮处为朗文给出的差异段，替换英音尾段，其余按英音补全；原值 <span class="mono">-ərd</span> / <span class="mono">-ˈkɔːrd</span>。</span>
+              <span>美音为朗文原值 <span class="mono">-</span>ərd / <span class="mono">-</span>ˈkɔːrd，<span class="mono">-</span> 表示前半与英音相同。</span>
             </p>
           </div>`;
       }
@@ -631,7 +631,7 @@
               <span class="c-pair">
                 <span class="ipa" title="英音名词 /ˈrekɔːd/">/ˈrekɔːd/</span>${playBtn("uk")}
                 <span class="c-dot">·</span>
-                <span class="ipa" title="美音省略同英音前缀；完整为 /ˈrekərd/">/<span class="omit">…</span>ərd/</span>${playBtn("us")}
+                <span class="ipa" title="朗文美音只给差异段：- 表示前半与英音相同">/<span class="diffmark">-</span>ərd/</span>${playBtn("us")}
               </span>
             </div>
             <div class="c-row">
@@ -639,7 +639,7 @@
               <span class="c-pair">
                 <span class="ipa" title="英音动词 /rɪˈkɔːd/">/rɪˈkɔːd/</span>${playBtn("uk")}
                 <span class="c-dot">·</span>
-                <span class="ipa" title="美音省略同英音前缀；完整为 /rɪˈkɔːrd/">/<span class="omit">…</span>ˈkɔːrd/</span>${playBtn("us")}
+                <span class="ipa" title="朗文美音只给差异段：- 表示前半与英音相同">/<span class="diffmark">-</span>ˈkɔːrd/</span>${playBtn("us")}
               </span>
             </div>
             <div class="c-row is-adj">
@@ -647,8 +647,8 @@
               <span class="c-pair"><span class="ipa ipa-none" title="朗文未给形容词独立音标">—</span><span class="shared-note">词典未给独立音标</span></span>
             </div>
             <p class="legend">
-              <span>美音 <span class="mono">…</span> 表示省略的同英音前缀。</span>
-              <span>完整形式：<span class="mono">/ˈrekərd/</span> · <span class="mono">/rɪˈkɔːrd/</span></span>
+              <span>美音为朗文原值 <span class="mono">-</span>ərd / <span class="mono">-</span>ˈkɔːrd。</span>
+              <span><span class="mono">-</span> 表示前半与英音相同，不省略、不补全。</span>
             </p>
           </div>`;
       }
