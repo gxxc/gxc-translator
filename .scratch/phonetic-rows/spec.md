@@ -44,7 +44,7 @@
 - **朗文音标来源**：英音取 `PRON` 节点，美音取 `AMEVARPRON` 节点去掉前导 `$`。现有实现只取了 `PRON`，这是美音丢失的根因。
 - **朗文词性归属**：每个 homograph 对应一个 `Head`，`lm5pp_POS` 提供词性、同一个 `Head` 内提供该 homograph 的英美音标。当前解析每个 homograph 只保留第一个有释义的 POS 分组，音标因此也按 homograph 归属，与渲染的「一行一个发音」结构一致。
 - **剑桥音标来源**：`/<英音>/ <font color=green><b>aep</b></font> /<美音>/` 中，`aep` 标记前是英音、后是美音；只有一个音标时英美同值。当前只解析出第一个，需要补上美音。
-- **同音合并**：同一口音内，相邻且音标相同的行合并成一行；合并后行内可带多个词性时用空格并列。
+- **同音合并**：同一口音内，音标相同的行合并成一行（无论是否相邻）；合并后行内可带多个词性时用空格并列。
 - **词性胶囊的显示条件**：该口音内去重后的音标行数大于 1 时显示胶囊；只有一行时隐藏胶囊。
 - **美音不做补全**：朗文 76% 的差异条目只给 `-ərd`、`əˈkɑː-` 这类差异段。拼接需要按词典猜测替换点，且各词典写法不同（朗文用 `-`，剑桥直接给全量），统一补全会引入错误音标与跨词典兼容问题。因此美音显示词典原值，`-` 以浅色标记但不改写文本。
 - **无数据不渲染**：解析不出释义的词性不产生音标行。`record` 在朗文里有 adjective 词性标记但该条目无释义，因此不出现 adj. 行。
@@ -59,14 +59,14 @@
 ```
 mergeRows(entry, accent):
   merged = []
+  byIpa = {}
   for row in entry.rows:          # rows 为 homograph 序列
     ipa = row[accent]
-    tail = merged[last]
-    if tail and tail.ipa == ipa:  tail.pos.push(row.pos)
-    else:                         merged.push({ ipa, pos: [row.pos] })
+    if ipa in byIpa:  byIpa[ipa].pos.push(row.pos)
+    else:             merged.push({ ipa, pos: [row.pos] }); byIpa[ipa] = merged[last]
   return merged
 
-showTags = rows.length > 1
+showTags[accent] = mergeRows(entry, accent).length > 1
 ```
 
 ## Testing Decisions

@@ -35,6 +35,12 @@
     "page": "src/options/options.html",
     "open_in_tab": true
   },
+  "web_accessible_resources": [
+    {
+      "resources": ["src/lib/dictionary-view.js", "src/lib/dictionaries.js"],
+      "matches": ["<all_urls>"]
+    }
+  ],
   "commands": {
     "toggle-translate": {
       "suggested_key": { "default": "Alt+T" },

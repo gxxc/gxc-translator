@@ -41,6 +41,14 @@ function headAudio(line) {
   return audio;
 }
 
+function phoneticsFromLine(line) {
+  const values = [...textOf(line).matchAll(/\/([^/]{1,40})\//g)]
+    .map((match) => match[1].trim())
+    .filter(Boolean);
+  if (!values.length) return undefined;
+  return { uk: values[0], us: values[1] || values[0] };
+}
+
 function cleanDefinition(html) {
   const withoutCodes = String(html).replace(/<font color="green">[\s\S]*?<\/font>/gi, " ");
   return textOf(withoutCodes)
@@ -73,6 +81,7 @@ export function parseCambridgeEntry(html, word) {
   }
 
   const homographs = [];
+  let pendingPhonetic;
   let current = null;
   let group = null;
   let sense = null;
@@ -80,7 +89,7 @@ export function parseCambridgeEntry(html, word) {
   let pendingPos = headPos;
 
   const beginHomograph = (index) => {
-    current = { index, posGroups: [] };
+    current = { index, ...(pendingPhonetic ? { phonetic: pendingPhonetic } : {}), posGroups: [] };
     homographs.push(current);
     group = null;
     sense = null;
@@ -97,6 +106,8 @@ export function parseCambridgeEntry(html, word) {
   };
 
   for (const line of lines) {
+    if (/sound:\/\//.test(line)) pendingPhonetic = phoneticsFromLine(line) || pendingPhonetic;
+
     const roman = ROMAN.findIndex((symbol) => line.includes(`>${symbol}</b>`));
     if (roman >= 0) beginHomograph(roman + 1);
 
@@ -147,6 +158,7 @@ export function parseCambridgeEntry(html, word) {
   const usable = homographs
     .map((homograph) => ({
       index: homograph.index,
+      ...(homograph.phonetic ? { phonetic: homograph.phonetic } : {}),
       posGroups: homograph.posGroups.filter((item) => item.senses.length > 0)
     }))
     .filter((homograph) => homograph.posGroups.length > 0);

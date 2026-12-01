@@ -354,10 +354,10 @@
           padding: 12px 14px;
         }
         .head {
-          display: flex; justify-content: space-between; align-items: center;
+          display: flex; align-items: center;
           gap: 8px; margin-bottom: 8px; color: #6b7280; font-size: 12px;
         }
-        .actions { display: flex; gap: 4px; }
+        .actions { display: flex; gap: 4px; margin-left: auto; }
         .word { display: flex; align-items: baseline; gap: 9px; }
         .term {
           font-size: 20px; font-weight: 600; letter-spacing: -0.01em;
@@ -372,7 +372,24 @@
         }
         .badge.ai { color: #7c3aed; background: rgba(124, 58, 237, 0.1); }
         .label { padding: 0 5px; border: 1px solid rgba(107, 114, 128, 0.35); border-radius: 5px; font-size: 10px; color: #6b7280; }
-        .phonetic { color: #6b7280; font-size: 13px; word-break: break-all; }
+        .phonetics { margin: 2px 0 0; }
+        .phonetic-block + .phonetic-block { margin-top: 6px; padding-top: 7px; border-top: 1px solid rgba(0, 0, 0, 0.07); }
+        .phonetic-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 3px; color: #6b7280; font-size: 12px; }
+        .phonetic-head code { color: #9ca3af; font-size: 9.5px; letter-spacing: 0.12em; }
+        .phonetic-row { display: flex; align-items: center; gap: 5px; padding: 1px 0; }
+        .phonetic-row .pos-tag {
+          padding: 1px 7px; border-radius: 999px; font-size: 10px; line-height: 16px;
+          color: #2563eb; background: rgba(37, 99, 235, 0.1);
+        }
+        .phonetic-row .ipa { color: #374151; font-size: 13.5px; word-break: break-all; }
+        .phonetic-row .ipa .diffmark { color: #9ca3af; }
+        .phonetic-row button {
+          display: inline-flex; align-items: center; gap: 2px;
+          padding: 0 6px; height: 19px; border-radius: 999px;
+          background: rgba(37, 99, 235, 0.1); color: #2563eb;
+          font-size: 10.5px; font-weight: 600;
+        }
+        .phonetic-row button:hover { background: rgba(37, 99, 235, 0.18); }
         .senses { margin-top: 6px; }
         .group-title {
           display: flex; gap: 6px; align-items: baseline;
@@ -405,7 +422,12 @@
         button:hover { background: rgba(37, 99, 235, 0.08); }
         @media (prefers-color-scheme: dark) {
           .card { background: #1f2430; color: #e5e7eb; border-color: rgba(255, 255, 255, 0.1); }
-          .head, .phonetic, .group-title { color: #9ca3af; }
+          .head, .phonetic-head, .group-title { color: #9ca3af; }
+          .phonetic-row .ipa { color: #cdd3de; }
+          .phonetic-block + .phonetic-block { border-top-color: rgba(255, 255, 255, 0.09); }
+          .phonetic-row .pos-tag { color: #93b4ff; background: rgba(147, 180, 255, 0.14); }
+          .phonetic-row button { color: #93b4ff; background: rgba(147, 180, 255, 0.14); }
+          .phonetic-row button:hover { background: rgba(147, 180, 255, 0.22); }
           .group-title { border-bottom-color: rgba(255, 255, 255, 0.09); }
           button { color: #93b4ff; }
           .def-zh, .example, .signpost, .homograph, .redirect { color: #9ca3af; }
@@ -420,7 +442,8 @@
             <button class="close">关闭</button>
           </span>
         </div>
-        <div class="word"><span class="term"></span><span class="phonetic"></span></div>
+        <div class="word"><span class="term"></span></div>
+        <div class="phonetics"></div>
         <div class="body"><div class="loading">查询中…</div></div>
       </div>
     `;
@@ -547,7 +570,11 @@
     }
 
     const entry = response.entry;
-    renderEntry(entry, text);
+    const { phoneticRows, phoneticRowsFromText } = await loadDictionaryView();
+    const rows = entry.source === "ai"
+      ? phoneticRowsFromText(entry.phonetic)
+      : entry.html ? null : phoneticRows(entry);
+    renderEntry(entry, text, rows);
     onEntry(entry);
     settle();
   }
@@ -596,33 +623,38 @@
     return list;
   }
 
-  function renderEntry(entry, text) {
+  function renderEntry(entry, text, rows) {
     const body = shadow.querySelector(".body");
     const dictionaryId = entry.dictionaryId;
     shadow.querySelector(".term").textContent = entry.word || text;
-    shadow.querySelector(".phonetic").textContent = entry.phonetic || "";
     const head = shadow.querySelector(".head");
+    const phonetics = shadow.querySelector(".phonetics");
+    phonetics.textContent = "";
+
+    const addBadge = (label, className) => {
+      const source = document.createElement("span");
+      source.className = className;
+      source.textContent = label;
+      head.insertBefore(source, head.querySelector(".actions"));
+    };
 
     if (entry.source === "ai") {
-      const source = document.createElement("span");
-      source.className = "badge ai";
-      source.textContent = "AI";
-      head.insertBefore(source, head.querySelector(".actions"));
+      addBadge("AI", "badge ai");
+      if (entry.phonetic) phonetics.append(renderPhoneticBlocks(rows, dictionaryId, "", false));
       body.append(renderSenses(entry));
       return;
     }
 
     if (entry.html) {
-      const source = document.createElement("span");
-      source.className = "badge";
-      source.textContent = "词典";
-      head.insertBefore(source, head.querySelector(".actions"));
+      addBadge("词典", "badge");
       const root = document.createElement("div");
       root.className = "entry-html";
       root.innerHTML = sanitizeEntryHtml(entry.html);
       body.append(root);
       return;
     }
+
+    addBadge(entry.source === "cambridge" ? "剑桥" : "朗文", "badge");
 
     const meta = document.createElement("div");
     meta.className = "word-meta";
@@ -633,22 +665,79 @@
       meta.append(redirect);
     }
 
-    const source = document.createElement("span");
-    source.className = "badge";
-    source.textContent = entry.source === "cambridge" ? "剑桥" : "朗文";
-    const audioActions = document.createElement("span");
-    audioActions.className = "actions audio-actions";
-    ["us", "uk"].forEach((voice) => {
-      const key = entry.audio?.[voice];
-      if (!key || !/\.mp3$/i.test(key)) return;
-      const button = document.createElement("button");
-      button.textContent = voice === "us" ? "美音" : "英音";
-      button.addEventListener("click", () => playAudio(key, dictionaryId));
-      audioActions.append(button);
-    });
-    head.insertBefore(audioActions, head.querySelector(".actions"));
-    head.insertBefore(source, audioActions);
+    phonetics.append(renderPhoneticBlocks(rows, dictionaryId, entry.audio));
     body.append(meta, renderLongman(entry, dictionaryId));
+  }
+
+  function renderPhoneticBlocks(rows, dictionaryId, audio, labelled = true) {
+    const container = document.createDocumentFragment();
+    const groups = [
+      { accent: "uk", label: "英音", code: "UK", rows: rows.uk },
+      { accent: "us", label: "美音", code: "US", rows: rows.us }
+    ];
+    for (const group of groups) {
+      if (!group.rows.length) continue;
+      const audioKey = playableAudio(audio?.[group.accent]);
+      const block = document.createElement("div");
+      block.className = "phonetic-block";
+
+      if (labelled) {
+        const label = document.createElement("div");
+        label.className = "phonetic-head";
+        const name = document.createElement("span");
+        name.textContent = group.label;
+        const code = document.createElement("code");
+        code.textContent = group.code;
+        label.append(name, code);
+        block.append(label);
+      }
+
+      for (const row of group.rows) {
+        const line = document.createElement("div");
+        line.className = "phonetic-row";
+
+        if (audioKey) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = group.accent === "uk" ? "英" : "美";
+          button.addEventListener("click", () => playAudio(audioKey, dictionaryId));
+          line.append(button);
+        }
+
+        if (rows.showTags[group.accent] && row.pos.length) {
+          const tag = document.createElement("span");
+          tag.className = "pos-tag";
+          tag.textContent = row.pos.join(" ");
+          line.append(tag);
+        }
+
+        const ipa = document.createElement("span");
+        ipa.className = "ipa";
+        const text = String(row.ipa || "").trim();
+        if (text) {
+          const dash = text.startsWith("-") ? 0 : text.lastIndexOf("-");
+          if (dash >= 0) {
+            if (dash > 0) ipa.append(document.createTextNode(`/${text.slice(0, dash)}`));
+            else ipa.append(document.createTextNode("/"));
+            const mark = document.createElement("span");
+            mark.className = "diffmark";
+            mark.textContent = "-";
+            ipa.append(mark, document.createTextNode(`${text.slice(dash + 1)}/`));
+          } else {
+            ipa.textContent = `/${text}/`;
+          }
+        }
+        line.append(ipa);
+
+        block.append(line);
+      }
+      container.append(block);
+    }
+    return container;
+  }
+
+  function playableAudio(key) {
+    return key && /\.mp3$/i.test(key) ? key : "";
   }
 
   function renderLongman(entry, dictionaryId) {
@@ -762,6 +851,14 @@
 
   function posName(pos) {
     return POS_NAMES[pos.replace(/\.$/, "").toLowerCase()] || "";
+  }
+
+  let dictionaryViewModule;
+  function loadDictionaryView() {
+    if (!dictionaryViewModule) {
+      dictionaryViewModule = import(chrome.runtime.getURL("src/lib/dictionary-view.js"));
+    }
+    return dictionaryViewModule;
   }
 
   function send(message) {

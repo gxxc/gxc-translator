@@ -31,6 +31,20 @@ test("parses the real apple entry", async () => {
   assert.ok(entry.audio.uk || entry.audio.us);
 });
 
+test("gives each homograph its own UK and US phonetic", async () => {
+  const entry = parseLongmanEntry(await fixture("go"), "go");
+  assert.ok(entry.homographs.length >= 1);
+  assert.deepEqual(entry.homographs[0].phonetic, { uk: "ɡəʊ", us: "ɡoʊ" });
+  assert.equal(entry.homographs[0].posGroups[0].pos, "v.");
+});
+
+test("marks homographs without their own phonetic instead of inventing one", async () => {
+  const entry = parseLongmanEntry(await fixture("bank"), "bank");
+  assert.equal(entry.homographs[0].phonetic.uk, "bæŋk");
+  assert.equal(entry.homographs[0].phonetic.us, undefined);
+  assert.equal(entry.homographs[1].phonetic, undefined);
+});
+
 test("separates real bank homographs by part of speech", async () => {
   const entry = parseLongmanEntry(await fixture("bank"), "bank");
   assert.ok(entry.homographs.length >= 2);

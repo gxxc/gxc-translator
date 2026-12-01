@@ -1,5 +1,37 @@
 import { formatSize } from "./dictionaries.js";
 
+export function phoneticRowsFromText(text) {
+  const ipa = String(text || "").replace(/^\/|\/$/g, "").trim();
+  return ipa
+    ? { uk: [{ ipa, pos: [] }], us: [], showTags: { uk: false, us: false } }
+    : { uk: [], us: [], showTags: { uk: false, us: false } };
+}
+
+export function phoneticRows(entry) {
+  const homographs = Array.isArray(entry?.homographs) ? entry.homographs : [];
+  const rowsFor = (accent) => {
+    const rows = [];
+    const byIpa = new Map();
+    for (const homograph of homographs) {
+      const ipa = String(homograph?.phonetic?.[accent] || "").trim();
+      if (!ipa) continue;
+      const pos = String(homograph?.posGroups?.[0]?.pos || "").split("(")[0].trim();
+      const existing = byIpa.get(ipa);
+      if (existing) {
+        if (pos && !existing.pos.includes(pos)) existing.pos.push(pos);
+      } else {
+        const row = { ipa, pos: pos ? [pos] : [] };
+        rows.push(row);
+        byIpa.set(ipa, row);
+      }
+    }
+    return rows;
+  };
+  const uk = rowsFor("uk");
+  const us = rowsFor("us");
+  return { uk, us, showTags: { uk: uk.length > 1, us: us.length > 1 } };
+}
+
 export function describeDictionary(meta) {
   const status = String(meta?.status || "unknown");
   const statusText =

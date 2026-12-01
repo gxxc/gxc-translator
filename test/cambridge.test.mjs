@@ -27,6 +27,49 @@ async function cambridge() {
   return openMdict(diskFile(MDX));
 }
 
+const CAMBRIDGE_HOT = [
+  '<b><font size="+1">hot</font></b><br>',
+  '<font size="+0">—<font color="blue"><b>hot</b></font> <a href="sound://ukhorsi025.spx">uk</a> <a href="sound://hot.spx">us</a> /hɒt/ <font color="green"><b>aep</b></font> /hɑːt/ <font color="green"><b>adjective</b></font></font><br>',
+  '<span style="display:block;"><font style="color:darkred;font-size:70%;">►</font> <font color="green"><b>A1</b></font> having a high temperature: </span>',
+  '<span style="display:block;"><font color="gray">» a hot day</font></span>'
+].join("\n");
+
+const CAMBRIDGE_SINGLE = [
+  '<b><font size="+1">apple</font></b><br>',
+  '<font size="+0"><font color="blue"><b>apple</b></font> <a href="sound://ukappen014.spx">uk</a> <a href="sound://apple.spx">us</a> /ˈæp.l̩/ <font color="green"><b>noun</b></font></font><br>',
+  '<span style="display:block;"><font style="color:darkred;font-size:70%;">►</font> a round fruit: </span>'
+].join("\n");
+
+test("separates the aep-marked US phonetic", () => {
+  const entry = parseCambridgeEntry(CAMBRIDGE_HOT, "hot");
+  assert.equal(entry.homographs[0].phonetic.uk, "hɒt");
+  assert.equal(entry.homographs[0].phonetic.us, "hɑːt");
+});
+
+const CAMBRIDGE_RECORD = [
+  '<b><font size="+1">record</font></b><br>',
+  '<font size="+0">—<font color="blue"><b>record</b></font> <a href="sound://ukrecor001.spx">uk</a> <a href="sound://record_01_01.spx">us</a> /ˈrek.ɔːd/ <font color="green"><b>aep</b></font> /-ɚd/ <font color="green"><b>noun</b></font></font><br>',
+  '<span style="display:block;"><font color="crimson"><b>Ⅰ</b></font></span>',
+  '<span style="display:block;"><font style="color:darkred;font-size:70%;">►</font> a thing written down: </span>',
+  '<font size="+0">—<font color="blue"><b>record</b></font> <a href="sound://ukrecor002.spx">uk</a> <a href="sound://record_01_00.spx">us</a> /rɪˈkɔːd/ <font color="green"><b>verb</b></font></font><br>',
+  '<span style="display:block;"><font color="crimson"><b>Ⅱ</b></font></span>',
+  '<span style="display:block;"><font style="color:darkred;font-size:70%;">►</font> to store sounds: </span>'
+].join("\n");
+
+test("gives each Cambridge homograph the phonetic from its own head line", () => {
+  const entry = parseCambridgeEntry(CAMBRIDGE_RECORD, "record");
+  assert.deepEqual(entry.homographs.map((homograph) => homograph.phonetic), [
+    { uk: "ˈrek.ɔːd", us: "-ɚd" },
+    { uk: "rɪˈkɔːd", us: "rɪˈkɔːd" }
+  ]);
+});
+
+test("reuses the UK phonetic as US when the dictionary gives only one", () => {
+  const entry = parseCambridgeEntry(CAMBRIDGE_SINGLE, "apple");
+  assert.equal(entry.homographs[0].phonetic.uk, "ˈæp.l̩");
+  assert.equal(entry.homographs[0].phonetic.us, "ˈæp.l̩");
+});
+
 test("samples spread keys and skips front matter", () => {
   const keys = ["000***Labels***000", "apple", "book", "run", "time", "water"];
   const picked = sampleKeys(keys, 4);

@@ -229,7 +229,23 @@ function normalizePos(value) {
   return POS_ALIASES[text.toLowerCase()] || text;
 }
 
+function phoneticFromHead(head) {
+  const pronNode = matchingNodes(head.html, "a", (node) => hasClass(node, "PronCodes"), 1)[0]
+    || matchingNodes(head.html, "span", (node) => hasClass(node, "PronCodes"), 1)[0];
+  if (!pronNode) return undefined;
+  const uk = textSegments(childSpan(pronNode, "PRON")).join("");
+  const usRaw = textSegments(childSpan(pronNode, "AMEVARPRON")).join("").replace(/^\$\s*/, "");
+  if (!uk) return undefined;
+  return { uk, ...(usRaw ? { us: usRaw } : {}) };
+}
+
+function childSpan(parent, cls) {
+  const found = matchingNodes(parent.html, "span", (child) => hasClass(child, cls), 1)[0];
+  return found || { html: "" };
+}
+
 function homographFromNode(head, entry, index) {
+  const phonetic = phoneticFromHead(head);
   const posNodes = matchingNodes(head.html, "span", (node) => /\blm5pp_POS\b/.test(className(node)));
   const positions = posNodes.length
     ? posNodes.map((node) => ({
@@ -257,7 +273,13 @@ function homographFromNode(head, entry, index) {
       seen.add(signature);
       senses.push({ ...sense, labels: senseLabels });
     }
-    if (senses.length) return { ...(index ? { index } : {}), posGroups: [{ pos, senses }] };
+    if (senses.length) {
+      return {
+        ...(index ? { index } : {}),
+        ...(phonetic ? { phonetic } : {}),
+        posGroups: [{ pos, senses }]
+      };
+    }
     cursor = position.end;
   }
   return null;

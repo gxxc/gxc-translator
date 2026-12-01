@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { formatSize, pairDictionaryFiles } from "../src/lib/dictionaries.js";
 import {
   canActivate,
+  phoneticRows,
+  phoneticRowsFromText,
   describeDictionary,
   dictionaryOptions,
   resolveSelection,
@@ -139,4 +141,84 @@ test("falls back to direct AI when the active id points at a missing dictionary"
 
 test("falls back to the placeholder when an empty list is selected from", () => {
   assert.equal(resolveSelection(dictionaryOptions([]), "one"), "");
+});
+
+const recordEntry = {
+  word: "record",
+  homographs: [
+    { index: 1, phonetic: { uk: "ˈrekɔːd", us: "-ərd" }, posGroups: [{ pos: "n.", senses: [{ defEn: "a" }] }] },
+    { index: 2, phonetic: { uk: "rɪˈkɔːd", us: "-ɔːrd" }, posGroups: [{ pos: "v.", senses: [{ defEn: "b" }] }] }
+  ]
+};
+
+const bankEntry = {
+  word: "bank",
+  homographs: [
+    { index: 1, phonetic: { uk: "bæŋk" }, posGroups: [{ pos: "n.", senses: [{ defEn: "a" }] }] },
+    { index: 2, posGroups: [{ pos: "v.", senses: [{ defEn: "b" }] }] }
+  ]
+};
+
+test("gives one row per distinct pronunciation and tags each with its part of speech", () => {
+  const rows = phoneticRows(recordEntry);
+  assert.deepEqual(rows.uk, [
+    { ipa: "ˈrekɔːd", pos: ["n."] },
+    { ipa: "rɪˈkɔːd", pos: ["v."] }
+  ]);
+  assert.deepEqual(rows.us, [
+    { ipa: "-ərd", pos: ["n."] },
+    { ipa: "-ɔːrd", pos: ["v."] }
+  ]);
+  assert.deepEqual(rows.showTags, { uk: true, us: true });
+});
+
+test("collapses homographs that share a pronunciation into one row", () => {
+  const rows = phoneticRows(bankEntry);
+  assert.deepEqual(rows.uk, [{ ipa: "bæŋk", pos: ["n."] }]);
+  assert.deepEqual(rows.showTags, { uk: false, us: false });
+});
+
+test("merges the same pronunciation even when homographs are not adjacent", () => {
+  const presentEntry = {
+    word: "present",
+    homographs: [
+      { index: 1, phonetic: { uk: "ˈprezənt" }, posGroups: [{ pos: "adj.", senses: [{ defEn: "a" }] }] },
+      { index: 2, phonetic: { uk: "prɪˈzent" }, posGroups: [{ pos: "v.", senses: [{ defEn: "b" }] }] },
+      { index: 3, phonetic: { uk: "ˈprezənt" }, posGroups: [{ pos: "n.", senses: [{ defEn: "c" }] }] }
+    ]
+  };
+  const rows = phoneticRows(presentEntry);
+  assert.deepEqual(rows.uk, [
+    { ipa: "ˈprezənt", pos: ["adj.", "n."] },
+    { ipa: "prɪˈzent", pos: ["v."] }
+  ]);
+  assert.deepEqual(rows.showTags, { uk: true, us: false });
+});
+
+test("reports no rows when the entry carries no phonetics", () => {
+  const rows = phoneticRows({ word: "x", homographs: [{ posGroups: [{ pos: "n.", senses: [{ defEn: "a" }] }] }] });
+  assert.deepEqual(rows.uk, []);
+  assert.deepEqual(rows.us, []);
+  assert.deepEqual(rows.showTags, { uk: false, us: false });
+});
+
+test("drops Cambridge sense signposts from the part-of-speech tag", () => {
+  const rows = phoneticRows({
+    word: "record",
+    homographs: [
+      { index: 1, phonetic: { uk: "ˈrek.ɔːd" }, posGroups: [{ pos: "noun (INFORMATION)", senses: [{ defEn: "a" }] }] },
+      { index: 2, phonetic: { uk: "rɪˈkɔːd" }, posGroups: [{ pos: "verb (STORE)", senses: [{ defEn: "b" }] }] }
+    ]
+  });
+  assert.deepEqual(rows.uk.map((row) => row.pos), [["noun"], ["verb"]]);
+  assert.deepEqual(rows.showTags, { uk: true, us: false });
+});
+
+test("wraps a free-form phonetic as one untagged UK row", () => {
+  const rows = phoneticRowsFromText("/ˈæpəl/");
+  assert.deepEqual(rows, {
+    uk: [{ ipa: "ˈæpəl", pos: [] }],
+    us: [],
+    showTags: { uk: false, us: false }
+  });
 });
