@@ -2,6 +2,8 @@
   if (window.__gxcSelectionTranslator) return;
   window.__gxcSelectionTranslator = true;
 
+  const { choosePlacement } = globalThis.__gxcPlacement;
+
   const TEXT_MAX = 3000;
   const BLOCK_SELECTOR =
     "p,li,h1,h2,h3,h4,h5,h6,blockquote,dd,dt,figcaption,td,th,div,section,article,main,aside";
@@ -178,13 +180,26 @@
     const fallback = pointer ? document.elementFromPoint(pointer.x, pointer.y) : null;
     const block = blockOf(selection.anchorNode) || blockOf(fallback);
 
-    const first = rects[0];
     return {
       text,
       block,
       rects,
-      rect: { left: first.left, top: first.top, bottom: first.bottom }
+      rect: unionRect(rects)
     };
+  }
+
+  function unionRect(rects) {
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (const rect of rects) {
+      left = Math.min(left, rect.left);
+      top = Math.min(top, rect.top);
+      right = Math.max(right, rect.right);
+      bottom = Math.max(bottom, rect.bottom);
+    }
+    return { left, top, right, bottom };
   }
 
   function openMenu(x, y, snapshot) {
@@ -458,7 +473,7 @@
 
     document.documentElement.appendChild(host);
     cardRect = payload.rect;
-    position(cardRect);
+    position();
     lookup(id, payload.text, (entry) => {
       copyText = entry.html
         ? entryTextFromHtml(entry.html)
@@ -523,22 +538,25 @@
       .trim();
   }
 
-  function position(rect) {
-    const width = 360;
-    const margin = 8;
-    const maxLeft = Math.max(margin, window.innerWidth - width - margin);
-    const left = Math.min(Math.max(margin, rect.left), maxLeft);
-
-    host.style.left = `${left}px`;
-    host.style.top = `${rect.bottom + 8}px`;
-
-    requestAnimationFrame(() => {
-      if (!host) return;
-      const height = host.getBoundingClientRect().height;
-      if (rect.bottom + 8 + height > window.innerHeight - margin) {
-        host.style.top = `${Math.max(margin, rect.top - height - 8)}px`;
-      }
+  function position() {
+    if (!host || !shadow || !cardRect) return;
+    const card = shadow.querySelector(".card");
+    const viewport = {
+      width: document.documentElement.clientWidth,
+      height: document.documentElement.clientHeight
+    };
+    card.style.width = `${Math.min(360, viewport.width - 16)}px`;
+    card.style.maxHeight = "";
+    const box = card.getBoundingClientRect();
+    const placement = choosePlacement({
+      selection: cardRect,
+      card: { width: box.width, height: box.height },
+      viewport
     });
+    if (!placement) return;
+    if (placement.maxHeight) card.style.maxHeight = `${placement.maxHeight}px`;
+    host.style.left = `${placement.left}px`;
+    host.style.top = `${placement.top}px`;
   }
 
   async function lookup(id, text, onEntry) {
@@ -580,7 +598,7 @@
   }
 
   function settle() {
-    if (cardRect) position(cardRect);
+    if (cardRect) position();
   }
 
   function renderSenses(entry) {
