@@ -798,7 +798,7 @@
     }
 
     const labels = document.createElement("div");
-    sense.labels.forEach((label) => {
+    (sense.labels || []).forEach((label) => {
       const badge = document.createElement("span");
       badge.className = "label";
       badge.textContent = label;
