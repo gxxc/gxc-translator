@@ -1,0 +1,751 @@
+<!-- 原型：划词卡主单词区的音标行布局，三个变体经 ?variant= 切换。一次性代码，勿并入生产。 -->
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>原型 · 划词卡音标行布局</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #e9edf2;
+        --chrome: #f7f8fa;
+        --paper: #f1f3f6;
+        --paper-text: #3f4650;
+        --panel: #ffffff;
+        --text: #16181d;
+        --muted: #6b7280;
+        --line: #dde2e9;
+        --accent: #2563eb;
+        --accent-soft: rgba(37, 99, 235, 0.09);
+        --card-bg: #ffffff;
+        --card-text: #1a1d24;
+        --card-muted: #6b7280;
+        --card-border: rgba(0, 0, 0, 0.08);
+        --card-hairline: rgba(0, 0, 0, 0.07);
+        --card-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+        --ph: #374151;
+        --ph-faint: #9ca3af;
+        --tag-text: #4b5563;
+        --tag-border: rgba(107, 114, 128, 0.45);
+        --play-border: rgba(37, 99, 235, 0.28);
+        --diff-bg: rgba(37, 99, 235, 0.14);
+        --window-shadow: 0 18px 60px rgba(15, 23, 42, 0.1);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #101216;
+          --chrome: #191c22;
+          --paper: #191d24;
+          --paper-text: #b7bec9;
+          --panel: #1a1e25;
+          --text: #e8eaed;
+          --muted: #98a0ac;
+          --line: #2c313a;
+          --accent: #7aa2ff;
+          --accent-soft: rgba(122, 162, 255, 0.14);
+          --card-bg: #1f2430;
+          --card-text: #e5e7eb;
+          --card-muted: #9ca3af;
+          --card-border: rgba(255, 255, 255, 0.1);
+          --card-hairline: rgba(255, 255, 255, 0.09);
+          --card-shadow: 0 14px 44px rgba(0, 0, 0, 0.5);
+          --ph: #cdd3de;
+          --ph-faint: #7d8796;
+          --tag-text: #c8ced9;
+          --tag-border: rgba(203, 213, 225, 0.38);
+          --play-border: rgba(122, 162, 255, 0.38);
+          --diff-bg: rgba(122, 162, 255, 0.22);
+          --window-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
+        }
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        padding: 28px 24px 120px;
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      }
+
+      header, main, .state { max-width: 980px; margin-left: auto; margin-right: auto; }
+
+      .kicker {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+      }
+
+      h1 { margin: 10px 0 6px; font-size: 22px; }
+      .question { margin: 0; color: var(--muted); font-size: 13px; max-width: 88ch; }
+
+      main { margin-top: 18px; }
+
+      .window {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        box-shadow: var(--window-shadow);
+        overflow: hidden;
+      }
+
+      .chrome {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 12px;
+        background: var(--chrome);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .dot { width: 9px; height: 9px; border-radius: 50%; background: #d4d8de; }
+      .dot:nth-child(1) { background: #f0a1a1; }
+      .dot:nth-child(2) { background: #f2ce8b; }
+      .dot:nth-child(3) { background: #a7d8a7; }
+
+      .url {
+        flex: 1;
+        margin-left: 8px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 12px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+
+      .paper {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 360px;
+        gap: 34px;
+        align-items: start;
+        padding: 34px 36px 40px;
+        background: var(--paper);
+      }
+
+      .article { max-width: none; }
+      .article h2 { margin: 0 0 14px; font-size: 22px; line-height: 1.3; }
+      .article p { margin: 0 0 15px; color: var(--paper-text); font-size: 14.5px; line-height: 1.85; }
+      .picked { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+      .card-host { width: 360px; max-width: 100%; }
+
+      .gxc-card {
+        width: 360px;
+        max-width: 100%;
+        padding: 12px 14px;
+        background: var(--card-bg);
+        color: var(--card-text);
+        border: 1px solid var(--card-border);
+        border-radius: 14px;
+        box-shadow: var(--card-shadow);
+        font: 14px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      }
+
+      .gxc-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+        color: var(--card-muted);
+        font-size: 12px;
+      }
+
+      .gxc-actions { display: flex; gap: 4px; }
+      .gxc-actions span { color: var(--accent); padding: 2px 6px; border-radius: 6px; }
+
+      .gxc-word {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+
+      .gxc-word strong { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+
+      .source-badge {
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 10px;
+        line-height: 16px;
+      }
+
+      .pos-tag {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 30px;
+        padding: 1px 5px;
+        border: 1px solid var(--tag-border);
+        border-radius: 5px;
+        color: var(--tag-text);
+        font-size: 11px;
+        font-style: italic;
+        line-height: 15px;
+        letter-spacing: 0.01em;
+      }
+
+      .ipa {
+        color: var(--ph);
+        font-size: 13.5px;
+        line-height: 1.4;
+        letter-spacing: 0.005em;
+        word-break: break-word;
+      }
+
+      .ipa-none, .diffmark, .omit { color: var(--ph-faint); }
+
+      .play {
+        all: unset;
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        height: 19px;
+        padding: 0 6px;
+        border: 1px solid var(--play-border);
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font: 600 10.5px/1 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .play .tri { font-size: 7px; position: relative; top: -0.5px; }
+      .play.icon { width: 19px; padding: 0; }
+      .play:hover { border-color: var(--accent); }
+      .play:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .play.is-playing { animation: playFlash 0.7s ease; }
+
+      @keyframes playFlash {
+        0% { background: var(--accent); border-color: var(--accent); color: #fff; }
+        100% { background: var(--accent-soft); border-color: var(--play-border); color: var(--accent); }
+      }
+
+      .phones { margin: 2px 0 0; }
+
+      .phones-a .accent-block { padding: 2px 0 3px; }
+      .phones-a .accent-block + .accent-block {
+        margin-top: 6px;
+        padding-top: 7px;
+        border-top: 1px solid var(--card-hairline);
+      }
+
+      .accent-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 3px; }
+      .accent-name { color: var(--card-muted); font-size: 12px; }
+      .accent-code { color: var(--ph-faint); font-size: 9.5px; letter-spacing: 0.12em; }
+      .accent-note { margin-left: auto; color: var(--ph-faint); font-size: 10px; }
+
+      .phone-row {
+        display: grid;
+        grid-template-columns: 38px 38px minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+        padding: 2px 0;
+      }
+
+      .shared-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 7px;
+        padding-top: 7px;
+        padding-left: 46px;
+        border-top: 1px solid var(--card-hairline);
+      }
+
+      .shared-note { color: var(--card-muted); font-size: 11.5px; }
+
+      .legend {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        margin: 5px 0 0;
+        color: var(--card-muted);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+
+      .legend .mono { color: var(--ph); font-weight: 600; }
+
+      .phones-b .b-head, .phones-b .b-row {
+        display: grid;
+        grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+      }
+
+      .b-head { padding-bottom: 5px; border-bottom: 1px solid var(--card-hairline); }
+      .b-corner { color: var(--ph-faint); font-size: 10px; letter-spacing: 0.08em; }
+      .b-col { display: flex; align-items: center; gap: 6px; }
+      .b-col .accent-name { font-size: 12px; }
+
+      .b-row { padding: 4px 0; }
+      .b-row + .b-row { border-top: 1px solid var(--card-hairline); }
+      .b-row .ipa { font-size: 13px; }
+
+      .diffseg {
+        padding: 0 2px;
+        border-radius: 3px;
+        background: var(--diff-bg);
+        color: inherit;
+        border-bottom: 1px dashed var(--accent);
+      }
+
+      .b-row.is-adj .merged-note {
+        grid-column: 2 / 4;
+        color: var(--card-muted);
+        font-size: 11.5px;
+      }
+
+      .phones-c .c-row {
+        display: grid;
+        grid-template-columns: 34px minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+        padding: 4px 0;
+      }
+
+      .c-row + .c-row { border-top: 1px solid var(--card-hairline); }
+      .c-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; }
+      .c-dot { color: var(--ph-faint); font-size: 12px; }
+      .c-row .ipa { font-size: 13px; }
+
+      .gxc-senses {
+        margin-top: 12px;
+        padding-top: 2px;
+        border-top: 1px solid var(--card-hairline);
+      }
+
+      .gxc-group { margin-top: 4px; }
+
+      .gxc-group-title {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        margin-top: 6px;
+        padding-bottom: 3px;
+        color: var(--card-muted);
+        font-size: 12px;
+        border-bottom: 1px solid var(--card-hairline);
+      }
+
+      .gxc-group-title b { color: var(--accent); font-style: italic; font-weight: 600; }
+      .gxc-group ol { margin: 4px 0 0; padding-left: 20px; }
+      .gxc-group li { padding: 1px 0; }
+
+      .state { margin-top: 18px; }
+
+      .state-card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 14px 16px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+      }
+
+      .state-card h2 {
+        margin: 0 0 10px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+      }
+
+      .state-card dl {
+        display: grid;
+        grid-template-columns: 92px minmax(0, 1fr);
+        gap: 6px 12px;
+        margin: 0;
+        font-size: 12.5px;
+      }
+
+      .state-card dt { color: var(--muted); }
+      .state-card dd { margin: 0; }
+      .state-card dd b { font-size: 14px; }
+
+      .toast {
+        position: fixed;
+        top: 16px;
+        left: 50%;
+        z-index: 300;
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: #111318;
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        font-size: 12px;
+        opacity: 0;
+        pointer-events: none;
+        transform: translateX(-50%) translateY(-8px);
+        transition: opacity 0.16s ease, transform 0.16s ease;
+      }
+
+      .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+      .dock {
+        position: fixed;
+        left: 50%;
+        bottom: 18px;
+        z-index: 250;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        max-width: calc(100vw - 24px);
+        padding: 6px 8px;
+        border-radius: 999px;
+        background: #101217;
+        color: #f4f6f9;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+        transform: translateX(-50%);
+      }
+
+      .dock .proto {
+        padding: 0 8px 0 2px;
+        margin-right: 2px;
+        border-right: 1px solid rgba(255, 255, 255, 0.16);
+        color: #b7c0cf;
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        white-space: nowrap;
+      }
+
+      .dock button {
+        all: unset;
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        color: #e8eaed;
+        font-size: 15px;
+        cursor: pointer;
+      }
+
+      .dock button:hover { background: rgba(255, 255, 255, 0.14); }
+      .dock button:focus-visible { outline: 2px solid #93b4ff; outline-offset: 1px; }
+
+      .dock .variant {
+        min-width: 132px;
+        padding: 0 6px;
+        text-align: center;
+        font-size: 12.5px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      @media (max-width: 900px) {
+        .paper { grid-template-columns: 1fr; gap: 22px; padding: 24px 20px 28px; }
+        .card-host { width: auto; max-width: 360px; margin: 0 auto; }
+        .gxc-card { width: 100%; }
+      }
+
+      @media (max-width: 520px) {
+        body { padding: 20px 14px 110px; }
+        .state-card dl { grid-template-columns: 76px minmax(0, 1fr); }
+        .dock .variant { min-width: 108px; font-size: 12px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="kicker">PROTOTYPE · 一次性原型</span>
+      <h1>划词卡：主单词区的音标行布局</h1>
+      <p class="question">
+        要回答的问题：英/美音标怎么按发音聚合到主单词区，播放按钮怎么跟到音标旁边，同时把「美音只给差异片段」说清楚。数据取自朗文当代 record，音标与义项均为真实内容；音频不加载，只做点击反馈。底部切换或按 ← / → 换布局。
+      </p>
+    </header>
+
+    <main>
+      <div class="window">
+        <div class="chrome">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <span class="url">https://example.com/football/the-record-season</span>
+        </div>
+        <div class="paper">
+          <article class="article">
+            <h2>The record that still stands</h2>
+            <p>
+              Every season someone tries to break the <mark class="picked">record</mark>. The record amount of debt held by
+              the club was written down in 1998, and it still shapes how the board spends money today.
+            </p>
+            <p>
+              She records every session in a small notebook. The band will record its next album in the spring, after the
+              tour ends.
+            </p>
+            <p>
+              Researchers record a new record almost every week, then argue about what the record actually means. The
+              numbers change; the argument does not.
+            </p>
+          </article>
+          <div class="card-host"><div id="card-slot"></div></div>
+        </div>
+      </div>
+    </main>
+
+    <section class="state">
+      <div class="state-card">
+        <h2>当前状态</h2>
+        <dl>
+          <dt>当前变体</dt>
+          <dd><b id="s-key">A</b> <span id="s-name">分组堆叠</span></dd>
+          <dt>设计取舍</dt>
+          <dd id="s-tradeoff"></dd>
+          <dt>美音差异段</dt>
+          <dd id="s-diff"></dd>
+          <dt>数据来源</dt>
+          <dd>朗文当代 · record（n. / v. / adj.）</dd>
+        </dl>
+      </div>
+    </section>
+
+    <div class="toast" role="status" aria-live="polite"></div>
+
+    <div class="dock" role="navigation" aria-label="原型变体切换">
+      <span class="proto">原型</span>
+      <button type="button" id="prev" aria-label="上一个变体">←</button>
+      <span class="variant" id="dock-label" aria-live="polite">A（分组堆叠）</span>
+      <button type="button" id="next" aria-label="下一个变体">→</button>
+    </div>
+
+    <script>
+      const ENTRY = {
+        word: "record",
+        source: "朗文当代",
+        senses: [
+          { pos: "n.", name: "名词", defs: ["记录，记载", "唱片", "最高纪录"] },
+          { pos: "v.", name: "动词", defs: ["记录，记载", "录制"] },
+          { pos: "adj.", name: "形容词", defs: ["创纪录的，空前的"] }
+        ]
+      };
+
+      const VARIANTS = {
+        A: {
+          name: "分组堆叠",
+          tradeoff: "按口音聚合最贴近词典排版，但同一词性被拆成两行，英美对照需要上下扫。",
+          diff: "原样显示 /-ərd/ 与 /-ˈkɔːrd/，用浅色连字符和组头小字「只给差异段」说明前半同英音。"
+        },
+        B: {
+          name: "双列对照",
+          tradeoff: "英美并排、词性对齐，差异一眼可比；代价是窄卡片里两列各只剩约一半宽度。",
+          diff: "按英音补全为 /ˈrekərd/ 与 /rɪˈkɔːrd/，高亮词典给出的差异段，其余前缀为补全。"
+        },
+        C: {
+          name: "音标优先",
+          tradeoff: "每个词性一行、音标成对，信息密度最高；代价是口音分组消失，扫读更依赖标签。",
+          diff: "用 /…ərd/ 与 /…ˈkɔːrd/ 省略同英音前缀，… 以浅色显示，完整形式放进 title 与脚注。"
+        }
+      };
+
+      const ORDER = ["A", "B", "C"];
+
+      const app = {
+        slot: document.getElementById("card-slot"),
+        dockLabel: document.getElementById("dock-label"),
+        toast: document.querySelector(".toast"),
+        sKey: document.getElementById("s-key"),
+        sName: document.getElementById("s-name"),
+        sTradeoff: document.getElementById("s-tradeoff"),
+        sDiff: document.getElementById("s-diff")
+      };
+
+      let current = "A";
+      let toastTimer = 0;
+
+      function playBtn(accent, withLabel = true) {
+        const name = accent === "uk" ? "英" : "美";
+        const label = withLabel ? name : "";
+        const cls = withLabel ? "play" : "play icon";
+        return `<button type="button" class="${cls}" data-accent="${accent}" title="原型：播放${name}音（词条级音频，未加载）" aria-label="播放${name}音（原型）"><span class="tri" aria-hidden="true">▶</span>${label}</button>`;
+      }
+
+      function phonesA() {
+        return `
+          <div class="phones phones-a">
+            <div class="accent-block">
+              <div class="accent-head"><span class="accent-name">英音</span><span class="accent-code">UK</span></div>
+              <div class="phone-row">${playBtn("uk")}<span class="pos-tag">n.</span><span class="ipa" title="英音名词 /ˈrekɔːd/">/ˈrekɔːd/</span></div>
+              <div class="phone-row">${playBtn("uk")}<span class="pos-tag">v.</span><span class="ipa" title="英音动词 /rɪˈkɔːd/">/rɪˈkɔːd/</span></div>
+            </div>
+            <div class="accent-block">
+              <div class="accent-head"><span class="accent-name">美音</span><span class="accent-code">US</span><span class="accent-note">只给差异段</span></div>
+              <div class="phone-row">${playBtn("us")}<span class="pos-tag">n.</span><span class="ipa" title="美音只给差异段 /-ərd/；- 表示前半 ˈrek 同英音，完整为 /ˈrekərd/">/<span class="diffmark">-</span>ərd/</span></div>
+              <div class="phone-row">${playBtn("us")}<span class="pos-tag">v.</span><span class="ipa" title="美音只给差异段 /-ˈkɔːrd/；- 表示前半 rɪ 同英音，完整为 /rɪˈkɔːrd/">/<span class="diffmark">-</span>ˈkɔːrd/</span></div>
+              <p class="legend">美音只给差异段：<span class="mono">-</span> 表示前半与英音相同。</p>
+            </div>
+            <div class="shared-row"><span class="pos-tag">adj.</span><span class="ipa ipa-none" title="朗文未给形容词独立音标">—</span><span class="shared-note">词典未给独立音标</span></div>
+          </div>`;
+      }
+
+      function phonesB() {
+        return `
+          <div class="phones phones-b">
+            <div class="b-head">
+              <span class="b-corner">词性</span>
+              <span class="b-col"><span class="accent-name">英音</span>${playBtn("uk", false)}</span>
+              <span class="b-col"><span class="accent-name">美音</span>${playBtn("us", false)}</span>
+            </div>
+            <div class="b-row">
+              <span class="pos-tag">n.</span>
+              <span class="ipa" title="英音名词 /ˈrekɔːd/">/ˈrekɔːd/</span>
+              <span class="ipa" title="朗文美音只给差异段 -ərd；完整形式按英音补全为 /ˈrekərd/">/ˈrek<span class="diffseg">ərd</span>/</span>
+            </div>
+            <div class="b-row">
+              <span class="pos-tag">v.</span>
+              <span class="ipa" title="英音动词 /rɪˈkɔːd/">/rɪˈkɔːd/</span>
+              <span class="ipa" title="朗文美音只给差异段 -ˈkɔːrd；完整形式按英音补全为 /rɪˈkɔːrd/">/rɪ<span class="diffseg">ˈkɔːrd</span>/</span>
+            </div>
+            <div class="b-row is-adj">
+              <span class="pos-tag">adj.</span>
+              <span class="merged-note">词典未给独立音标</span>
+            </div>
+            <p class="legend">
+              <span>播放是词条级音频，所以放在两个列头。</span>
+              <span>美音高亮处为朗文给出的差异段，替换英音尾段，其余按英音补全；原值 <span class="mono">-ərd</span> / <span class="mono">-ˈkɔːrd</span>。</span>
+            </p>
+          </div>`;
+      }
+
+      function phonesC() {
+        return `
+          <div class="phones phones-c">
+            <div class="c-row">
+              <span class="pos-tag">n.</span>
+              <span class="c-pair">
+                <span class="ipa" title="英音名词 /ˈrekɔːd/">/ˈrekɔːd/</span>${playBtn("uk")}
+                <span class="c-dot">·</span>
+                <span class="ipa" title="美音省略同英音前缀；完整为 /ˈrekərd/">/<span class="omit">…</span>ərd/</span>${playBtn("us")}
+              </span>
+            </div>
+            <div class="c-row">
+              <span class="pos-tag">v.</span>
+              <span class="c-pair">
+                <span class="ipa" title="英音动词 /rɪˈkɔːd/">/rɪˈkɔːd/</span>${playBtn("uk")}
+                <span class="c-dot">·</span>
+                <span class="ipa" title="美音省略同英音前缀；完整为 /rɪˈkɔːrd/">/<span class="omit">…</span>ˈkɔːrd/</span>${playBtn("us")}
+              </span>
+            </div>
+            <div class="c-row is-adj">
+              <span class="pos-tag">adj.</span>
+              <span class="c-pair"><span class="ipa ipa-none" title="朗文未给形容词独立音标">—</span><span class="shared-note">词典未给独立音标</span></span>
+            </div>
+            <p class="legend">
+              <span>美音 <span class="mono">…</span> 表示省略的同英音前缀。</span>
+              <span>完整形式：<span class="mono">/ˈrekərd/</span> · <span class="mono">/rɪˈkɔːrd/</span></span>
+            </p>
+          </div>`;
+      }
+
+      function sensesHtml() {
+        const groups = ENTRY.senses
+          .map((sense) => {
+            const items = sense.defs.map((def) => `<li>${def}</li>`).join("");
+            return `
+              <div class="gxc-group">
+                <div class="gxc-group-title"><b>${sense.pos}</b><span>${sense.name}</span></div>
+                <ol>${items}</ol>
+              </div>`;
+          })
+          .join("");
+        return `<div class="gxc-senses">${groups}</div>`;
+      }
+
+      function cardHtml(variant) {
+        const phones = variant === "A" ? phonesA() : variant === "B" ? phonesB() : phonesC();
+        return `
+          <div class="gxc-card" data-variant="${variant}">
+            <div class="gxc-head">
+              <span>GXC 词典</span>
+              <span class="gxc-actions"><span>复制</span><span>关闭</span></span>
+            </div>
+            <div class="gxc-word"><strong>${ENTRY.word}</strong><span class="source-badge">${ENTRY.source}</span></div>
+            ${phones}
+            ${sensesHtml()}
+          </div>`;
+      }
+
+      function render() {
+        const variant = VARIANTS[current];
+        app.slot.innerHTML = cardHtml(current);
+        app.dockLabel.textContent = `${current}（${variant.name}）`;
+        app.sKey.textContent = current;
+        app.sName.textContent = variant.name;
+        app.sTradeoff.textContent = variant.tradeoff;
+        app.sDiff.textContent = variant.diff;
+        syncUrl();
+      }
+
+      function step(delta) {
+        const index = ORDER.indexOf(current);
+        current = ORDER[(index + delta + ORDER.length) % ORDER.length];
+        render();
+      }
+
+      function onKey(event) {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const target = event.target;
+        if (target instanceof Element && target.closest("input, textarea, select, [contenteditable='true']")) return;
+        event.preventDefault();
+        step(event.key === "ArrowRight" ? 1 : -1);
+      }
+
+      function onCardClick(event) {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        const button = target.closest(".play");
+        if (!button) return;
+        const accent = button.dataset.accent;
+        showToast(accent === "uk" ? "原型：此处播放英音（未加载音频）" : "原型：此处播放美音（未加载音频）");
+        button.classList.remove("is-playing");
+        void button.offsetWidth;
+        button.classList.add("is-playing");
+        setTimeout(() => button.classList.remove("is-playing"), 700);
+      }
+
+      function showToast(text) {
+        app.toast.textContent = text;
+        app.toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => app.toast.classList.remove("show"), 1400);
+      }
+
+      function syncUrl() {
+        const url = new URL(location.href);
+        url.searchParams.set("variant", current);
+        try {
+          history.replaceState(null, "", url);
+        } catch {}
+      }
+
+      function init() {
+        const requested = (new URLSearchParams(location.search).get("variant") || "A").toUpperCase();
+        current = VARIANTS[requested] ? requested : "A";
+        document.getElementById("prev").addEventListener("click", () => step(-1));
+        document.getElementById("next").addEventListener("click", () => step(1));
+        document.addEventListener("keydown", onKey);
+        app.slot.addEventListener("click", onCardClick);
+        render();
+      }
+
+      init();
+    </script>
+  </body>
+</html>
