@@ -6,6 +6,9 @@
     "p,li,h1,h2,h3,h4,h5,h6,blockquote,dd,dt,figcaption,td,th,div,section,article,main,aside";
   const SKIP_SELECTOR =
     "pre,code,kbd,samp,script,style,noscript,textarea,input,select,option,svg,canvas,iframe,video,audio,[contenteditable=''],[contenteditable='true'],[translate='no'],.gxc-translation,.gxc-original,.gxc-ui";
+  const CODE_SKIP_SELECTOR =
+    "script,style,noscript,textarea,input,select,option,[contenteditable=''],[contenteditable='true'],[translate='no'],.gxc-ui,.gxc-translation,.gxc-original";
+  const GUTTER_CLASS = /line-?numbers?|lineno|gutter|linenos/i;
   const MIN_LENGTH = 12;
   const MAX_LENGTH = 3000;
   const LATIN_RATIO = 0.6;
@@ -100,7 +103,7 @@
   function start() {
     if (running) return;
 
-    const items = collect();
+    const items = [...collect(), ...collectCodeBlocks()];
     if (items.length === 0) {
       showBadge(hasTranslations() ? "本页已翻译" : "本页没有英文内容", true);
       return;
@@ -139,6 +142,7 @@
       const text = normalizeText(el.innerText);
       if (text.length < MIN_LENGTH || text.length > MAX_LENGTH) continue;
       if (!isEnglishText(text)) continue;
+      if (el.querySelector("pre")) continue;
       if (el.querySelector(BLOCK_SELECTOR)) continue;
 
       seen.add(el);
@@ -146,6 +150,101 @@
     }
 
     return items;
+  }
+
+  function collectCodeBlocks() {
+    const items = [];
+    if (!document.body) return items;
+
+    for (const pre of document.body.querySelectorAll("pre")) {
+      if (seen.has(pre)) continue;
+      if (pre.closest(CODE_SKIP_SELECTOR)) continue;
+      if (pre.closest("table") || pre.querySelector("table")) {
+        seen.add(pre);
+        continue;
+      }
+      if (hasLineGutter(pre)) {
+        seen.add(pre);
+        continue;
+      }
+      if (pre.getClientRects().length === 0) continue;
+
+      const structure = readCodeLines(pre);
+      if (!structure) {
+        seen.add(pre);
+        continue;
+      }
+
+      const plan = __gxcCodeComments.planComments(structure.texts);
+      if (plan.entries.length === 0) {
+        seen.add(pre);
+        continue;
+      }
+
+      seen.add(pre);
+      const lines = structure.inline ? wrapPlainLines(structure) : structure.lineEls;
+      items.push({ kind: "code", el: pre, lines, inline: structure.inline, plan });
+    }
+
+    return items;
+  }
+
+  function hasLineGutter(pre) {
+    if (GUTTER_CLASS.test(String(pre.className))) return true;
+    if (pre.closest("[class*='line-number'],.linenodiv,.gutter,.lineno")) return true;
+    if (pre.querySelector(".line-numbers-rows,.linenodiv,.gutter,.lineno,[class*='line-number']")) return true;
+
+    const container = pre.parentElement;
+    const neighbours = [
+      pre.previousElementSibling,
+      container?.previousElementSibling,
+      ...[...(container?.children || [])].filter((el) => el !== pre && !el.contains(pre))
+    ].filter(Boolean);
+
+    for (const el of neighbours) {
+      if (el.contains(pre) || el.querySelector?.("pre")) continue;
+      const text = el.textContent.replace(/\s+/g, " ").trim();
+      if (!text || text.length > 200) continue;
+      if (/^\d+( \d+)*$/.test(text)) return true;
+    }
+
+    return false;
+  }
+
+  function readCodeLines(pre) {
+    const lineEls = Array.from(pre.querySelectorAll("span.line, div.line")).filter(
+      (el) => !el.parentElement?.closest("span.line, div.line")
+    );
+
+    if (lineEls.length > 0) {
+      return {
+        inline: false,
+        lineEls,
+        texts: lineEls.map((el) => el.textContent.replace(/\n$/, ""))
+      };
+    }
+
+    const code = pre.querySelector(":scope > code") || pre;
+    if (code.children.length > 0) return null;
+
+    return { inline: true, code, texts: code.textContent.split("\n") };
+  }
+
+  function wrapPlainLines(structure) {
+    const code = structure.code;
+    const nodes = [];
+    code.textContent = "";
+
+    structure.texts.forEach((text, index) => {
+      if (index > 0) code.appendChild(document.createTextNode("\n"));
+      const span = document.createElement("span");
+      span.className = "gxc-code-line";
+      span.textContent = text;
+      code.appendChild(span);
+      nodes.push(span);
+    });
+
+    return nodes;
   }
 
   function normalizeText(text) {
@@ -183,6 +282,14 @@
   }
 
   async function translateBatch(batch) {
+    const plain = batch.filter((item) => item.kind !== "code");
+    const code = batch.filter((item) => item.kind === "code");
+
+    if (plain.length > 0) await translatePlain(plain);
+    for (const item of code) await translateCode(item);
+  }
+
+  async function translatePlain(batch) {
     const texts = batch.map((item) => item.text);
     let response = await send({ type: "gxc:translate", texts });
 
@@ -213,6 +320,36 @@
     updateBadge();
   }
 
+  async function translateCode(item) {
+    const values = [];
+
+    for (const chunk of item.plan.batches) {
+      const response = await send({
+        type: "gxc:translate",
+        texts: chunk.map((entry) => entry.masked),
+        kind: "comment"
+      });
+
+      if (
+        !response.ok ||
+        !Array.isArray(response.translations) ||
+        response.translations.length !== chunk.length
+      ) {
+        lastError = response.error || lastError;
+        failed += 1;
+        done += 1;
+        updateBadge();
+        return;
+      }
+
+      values.push(...response.translations);
+    }
+
+    applyCode(item, values);
+    done += 1;
+    updateBadge();
+  }
+
   function apply(item, translation) {
     if (!item.el.isConnected) return;
 
@@ -231,6 +368,96 @@
     item.el.dataset.gxcDone = "1";
   }
 
+  function applyCode(item, translations) {
+    if (!item.el.isConnected) return;
+
+    const edits = __gxcCodeComments.buildEdits(
+      item.plan.entries,
+      translations,
+      settings.displayMode
+    );
+    const entries = new Map(item.plan.entries.map((entry) => [entry.index, entry]));
+
+    for (const edit of edits) {
+      const line = item.lines[edit.index];
+      const entry = entries.get(edit.index);
+      if (!line || !entry || !line.isConnected) continue;
+
+      if (typeof edit.replaceBody === "string") {
+        replaceInLine(line, entry.body, edit.replaceBody);
+      } else if (typeof edit.insertLine === "string") {
+        insertLine(item, line, entry, edit.insertLine);
+      }
+    }
+
+  }
+
+  function insertLine(item, line, entry, text) {
+    const node = document.createElement("span");
+    node.className = "gxc-translation gxc-code-translation";
+    node.textContent = text;
+
+    const source = findTextNode(line, entry.body)?.parentElement;
+    if (source) copyTextStyle(source, node);
+
+    if (item.inline) {
+      node.classList.add("is-inline");
+      const newline = document.createTextNode("\n");
+      line.after(newline);
+      newline.after(node);
+    } else {
+      node.classList.add("is-block");
+      line.insertAdjacentElement("afterend", node);
+    }
+  }
+
+  function copyTextStyle(source, target) {
+    const style = getComputedStyle(source);
+    target.style.color = style.color;
+    target.style.fontFamily = style.fontFamily;
+    target.style.fontSize = style.fontSize;
+    target.style.fontStyle = style.fontStyle;
+    target.style.fontWeight = style.fontWeight;
+    target.style.lineHeight = style.lineHeight;
+  }
+
+  function findTextNode(root, body) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+
+    while (node) {
+      if (node.data.includes(body)) return node;
+      node = walker.nextNode();
+    }
+
+    return null;
+  }
+
+  function replaceInLine(line, body, translation) {
+    const node = findTextNode(line, body);
+    if (!node) return false;
+
+    const at = node.data.indexOf(body);
+    const fragment = document.createDocumentFragment();
+    if (at > 0) fragment.appendChild(document.createTextNode(node.data.slice(0, at)));
+
+    const original = document.createElement("span");
+    original.className = "gxc-original";
+    original.textContent = body;
+    fragment.appendChild(original);
+
+    const shown = document.createElement("span");
+    shown.className = "gxc-translation gxc-code-translation is-inline";
+    shown.textContent = translation;
+    fragment.appendChild(shown);
+
+    const rest = node.data.slice(at + body.length);
+    if (rest) fragment.appendChild(document.createTextNode(rest));
+
+    node.replaceWith(fragment);
+    return true;
+  }
+
   function restore() {
     document.querySelectorAll(".gxc-original").forEach((wrapper) => {
       const parent = wrapper.parentElement;
@@ -239,7 +466,16 @@
       wrapper.remove();
     });
 
+    document.querySelectorAll(".gxc-code-translation.is-inline").forEach((node) => {
+      const previous = node.previousSibling;
+      if (previous?.nodeType === 3 && previous.data === "\n") previous.remove();
+    });
     document.querySelectorAll(".gxc-translation").forEach((node) => node.remove());
+    document.querySelectorAll(".gxc-code-line").forEach((span) => {
+      const parent = span.parentElement;
+      if (!parent) return;
+      parent.replaceChild(document.createTextNode(span.textContent), span);
+    });
     document.querySelectorAll("[data-gxc-done]").forEach((el) => {
       delete el.dataset.gxcDone;
     });
@@ -300,7 +536,7 @@
     clearTimeout(scanTimer);
     scanTimer = setTimeout(() => {
       if (!running) return;
-      const items = collect();
+      const items = [...collect(), ...collectCodeBlocks()];
       if (items.length === 0) return;
 
       total += items.length;

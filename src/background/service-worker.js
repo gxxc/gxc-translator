@@ -18,6 +18,8 @@ const MENU = {
   toggle: "gxc-page-toggle"
 };
 const CONTENT_FILES = [
+  "src/lib/placement.js",
+  "src/lib/code-comments.js",
   "src/content/page-translator.js",
   "src/content/selection-translator.js"
 ];
@@ -170,7 +172,7 @@ async function deliver(tabId, message) {
   }
 }
 
-async function translate({ texts, settings: override }) {
+async function translate({ texts, settings: override, kind }) {
   if (!Array.isArray(texts) || texts.length === 0) {
     return { ok: false, error: "没有需要翻译的文本" };
   }
@@ -182,12 +184,13 @@ async function translate({ texts, settings: override }) {
   const persona = activePersona(settings);
   const termInstruction = buildTermInstruction(matchTerms(texts, settings.dictionary));
   const endpointId = activeEndpoint(settings).id;
+  const promptMode = kind === "comment" ? "comment" : "page";
 
   const results = new Array(texts.length);
   const missing = [];
 
   texts.forEach((text, index) => {
-    const key = [endpointId, settings.targetLang, persona.id, persona.prompt, text].join("\u0000");
+    const key = [promptMode, endpointId, settings.targetLang, persona.id, persona.prompt, text].join("\u0000");
     if (cache.has(key)) {
       results[index] = cache.get(key);
     } else {
@@ -200,7 +203,8 @@ async function translate({ texts, settings: override }) {
       missing.map((item) => item.text),
       settings,
       persona,
-      termInstruction
+      termInstruction,
+      promptMode
     );
 
     if (translated.length !== missing.length) {
@@ -341,14 +345,14 @@ function parseLookup(raw, word) {
   return { word, phonetic: "", senses: [{ pos: "", def: text.slice(0, 240) }] };
 }
 
-async function requestTranslations(texts, settings, persona, termInstruction) {
+async function requestTranslations(texts, settings, persona, termInstruction, promptMode) {
   try {
-    return await callModel(texts, settings, persona, termInstruction);
+    return await callModel(texts, settings, persona, termInstruction, promptMode);
   } catch (error) {
     if (error.code === "PARSE" && texts.length > 1) {
       const output = [];
       for (const text of texts) {
-        const [value] = await callModel([text], settings, persona, termInstruction);
+        const [value] = await callModel([text], settings, persona, termInstruction, promptMode);
         output.push(value);
       }
       return output;
@@ -405,10 +409,15 @@ async function callChat(system, user, settings) {
   return content;
 }
 
-async function callModel(texts, settings, persona, termInstruction) {
+async function callModel(texts, settings, persona, termInstruction, promptMode) {
+  const commentInstruction =
+    promptMode === "comment"
+      ? "以下文本是代码块里的整行注释。只翻译自然语言部分；{{1}} 这类占位符、URL、文件路径、命令、参数、代码标识符和反引号内容一律原样保留，不要解释。"
+      : "";
   const system = [
     persona.prompt,
     termInstruction,
+    commentInstruction,
     `目标语言：${settings.targetLang}`,
     "输入是一个 JSON 字符串数组。请逐条翻译，输出等长的 JSON 字符串数组，顺序与输入完全一致。只输出 JSON 数组本身，不要 markdown 代码块，不要任何解释。"
   ]

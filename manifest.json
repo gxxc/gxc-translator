@@ -20,6 +20,7 @@
       "matches": ["<all_urls>"],
       "js": [
         "src/lib/placement.js",
+        "src/lib/code-comments.js",
         "src/content/page-translator.js",
         "src/content/selection-translator.js"
       ],
